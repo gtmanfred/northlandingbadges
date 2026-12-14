@@ -158,6 +158,7 @@ func newStack(t *testing.T, mode config.EmailMode, allowlist []string, redirectT
 			WWDRPEM:            testkeys.AppleWWDRPEM(),
 		},
 		Google: config.GoogleConfig{
+			Enabled:             true,
 			IssuerID:            "3388000000012345678",
 			ClassID:             "3388000000012345678.north-landing-badge",
 			ServiceAccountEmail: "wallet@north-landing.iam.gserviceaccount.com",

@@ -113,16 +113,23 @@ func (a AppleConfig) Configured() bool {
 
 // GoogleConfig holds the Google Wallet issuer and service-account key.
 type GoogleConfig struct {
+	// Enabled is the GOOGLE_WALLET_ENABLED feature flag (default on). When off,
+	// no Save-to-Google-Wallet link is minted or emailed even if credentials exist.
+	Enabled             bool
 	IssuerID            string
 	ClassID             string
 	ServiceAccountEmail string
 	KeyPEM              string
 }
 
-// Configured reports whether Save-to-Google-Wallet JWTs can be minted.
+// Configured reports whether all Google Wallet credentials are present.
 func (g GoogleConfig) Configured() bool {
 	return g.IssuerID != "" && g.ClassID != "" && g.ServiceAccountEmail != "" && g.KeyPEM != ""
 }
+
+// Active reports whether Save-to-Google-Wallet links should be minted and
+// emailed: the feature flag is on and credentials are present.
+func (g GoogleConfig) Active() bool { return g.Enabled && g.Configured() }
 
 // Getenv is the environment lookup, injected so tests need no process state.
 type Getenv func(string) string
@@ -198,6 +205,18 @@ func Load(getenv Getenv) (*Config, error) {
 		}
 		cfg.DGS.SeasonYear = year
 	}
+
+	googleEnabled := true
+	if raw := strings.TrimSpace(getenv("GOOGLE_WALLET_ENABLED")); raw != "" {
+		switch strings.ToLower(raw) {
+		case "1", "true", "yes", "on":
+		case "0", "false", "no", "off":
+			googleEnabled = false
+		default:
+			return nil, fmt.Errorf("config: GOOGLE_WALLET_ENABLED %q is not a boolean", raw)
+		}
+	}
+	cfg.Google.Enabled = googleEnabled
 
 	loc, err := time.LoadLocation(get("CLUB_TIMEZONE", DefaultTimezone))
 	if err != nil {
