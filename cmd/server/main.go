@@ -184,7 +184,8 @@ func buildService(cfg *config.Config, db *store.Store, log *slog.Logger) (*poll.
 		}
 		svc.Google = issuer
 	} else if !cfg.Google.Enabled {
-		log.Info("google wallet is disabled (GOOGLE_WALLET_ENABLED=false): emails will ship without a save link")
+		svc.GoogleWalletTBD = true
+		log.Info("google wallet is disabled (GOOGLE_WALLET_ENABLED=false): emails will show a Google Wallet TBD placeholder")
 	} else {
 		log.Warn("google wallet is not configured: emails will ship without a save link")
 	}

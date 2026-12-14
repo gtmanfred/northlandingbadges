@@ -504,6 +504,32 @@ func TestRunCycleWithoutWalletBuildersStillMails(t *testing.T) {
 	}
 }
 
+func TestRunCycleGoogleWalletTBDWhenFlagOff(t *testing.T) {
+	t.Parallel()
+	ny := clubTZ(t)
+	h := newHarness(t, config.ModeLive, nil, "", []domain.Candidate{
+		dayCandidate("DGS-1", "casey@example.com", time.Date(2026, 7, 4, 10, 0, 0, 0, ny)),
+	}, nil)
+	h.svc.Google = nil
+	h.svc.GoogleWalletTBD = true
+
+	if _, err := h.svc.RunCycle(context.Background()); err != nil {
+		t.Fatalf("RunCycle: %v", err)
+	}
+	if h.transport.count() != 1 {
+		t.Fatalf("sent %d messages, want 1", h.transport.count())
+	}
+	h.transport.mu.Lock()
+	raw := decodeQP(string(h.transport.raw[0]))
+	h.transport.mu.Unlock()
+	if !strings.Contains(raw, "TBD") {
+		t.Error("email should show the Google Wallet TBD placeholder")
+	}
+	if strings.Contains(raw, "pay.google.com") {
+		t.Error("email should carry no Google save link")
+	}
+}
+
 func TestRunCycleStopsOnCancelledContext(t *testing.T) {
 	t.Parallel()
 	ny := clubTZ(t)

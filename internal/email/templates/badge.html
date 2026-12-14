@@ -17,7 +17,14 @@
 <div style="color:#ffffff;font-size:22px;font-weight:700;padding-top:6px;">Your {{.PassTypeLabel}} is ready</div>
 </td></tr>
 <tr><td style="padding:24px 24px 8px 24px;">
-<p style="margin:0 0 16px 0;font-size:15px;line-height:1.5;">Hi {{.GuestName}}, your digital badge is attached and shown below. Add it to your phone's wallet so it is ready at the course.</p>
+<p style="margin:0 0 14px 0;font-size:15px;line-height:1.5;">Hi {{.GuestName}},</p>
+<p style="margin:0 0 14px 0;font-size:15px;line-height:1.5;">Thank you for supporting North Landing{{if .Year}} for {{.Year}}{{end}}! We're glad to have you as a member and hope you continue to enjoy the property and its amenities.</p>
+<p style="margin:0 0 14px 0;font-size:15px;line-height:1.5;">We have received your payment. Thank you!</p>
+<h2 style="margin:8px 0 10px 0;font-size:17px;color:#0b3d2e;">Your {{if .Year}}{{.Year}} {{end}}virtual membership badge</h2>
+<p style="margin:0 0 14px 0;font-size:15px;line-height:1.5;">Your {{if .Year}}{{.Year}} {{end}}North Landing Disc Golf or Grounds virtual membership badge is ready!</p>
+<p style="margin:0 0 14px 0;font-size:15px;line-height:1.5;">Use the link in this email to open your virtual membership badge, then follow the instructions to add it to your Apple Wallet or Google Wallet on your smartphone.</p>
+<p style="margin:0 0 14px 0;font-size:15px;line-height:1.5;">Please keep your virtual badge easily accessible on your phone and be prepared to show it whenever requested while on North Landing property. Physical membership badges will no longer be issued. Your virtual badge serves as proof of your {{if .Year}}{{.Year}} {{end}}membership.</p>
+<p style="margin:0 0 16px 0;padding:12px 14px;font-size:14px;line-height:1.5;background:#fdf3d8;border-left:4px solid #e8b43a;"><strong>IMPORTANT:</strong> Your virtual membership badge and its link are for your use only. Do not share your badge or its link with anyone else. Sharing your badge or its link will result in revocation of your membership without a refund.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dfe5e2;border-radius:8px;">
 <tr><td style="padding:12px 16px;font-size:13px;color:#54655e;width:46%;">Pass type</td><td style="padding:12px 16px;font-size:14px;font-weight:600;">{{.PassTypeLabel}}</td></tr>
 <tr><td style="padding:12px 16px;font-size:13px;color:#54655e;border-top:1px solid #eef2f0;">Expires</td><td style="padding:12px 16px;font-size:14px;font-weight:600;border-top:1px solid #eef2f0;">{{.ExpiresText}}</td></tr>
@@ -33,10 +40,35 @@
 {{- end}}
 {{- if .GoogleURL}}
 <a href="{{.GoogleURL}}" style="display:block;background:#1a73e8;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 20px;border-radius:8px;">Save to Google Wallet</a>
+{{- else if .GoogleTBD}}
+<div style="display:block;background:#e4e8e6;color:#54655e;font-size:15px;font-weight:600;padding:14px 20px;border-radius:8px;">Google Wallet <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:10px;background:#54655e;color:#ffffff;font-size:11px;letter-spacing:1px;">TBD</span></div>
 {{- end}}
 </td></tr>
+<tr><td style="padding:0 24px 8px 24px;">
+<p style="margin:0 0 14px 0;font-size:12px;line-height:1.6;color:#6b7c75;">This badge is non-transferable and valid only through the expiration shown. The Hold Harmless, Liability Release and Waiver Agreement is attached to this email for your records.</p>
+</td></tr>
+{{- range .Sections}}
+<tr><td style="padding:8px 24px 8px 24px;">
+<h2 style="margin:0 0 10px 0;font-size:17px;color:#0b3d2e;">{{.Title}}</h2>
+{{- if .Intro}}
+<p style="margin:0 0 10px 0;font-size:14px;line-height:1.5;">{{.Intro}}</p>
+{{- end}}
+{{- range .Rules}}
+<p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;"><strong>{{.Label}}:</strong> {{.Text}}</p>
+{{- end}}
+</td></tr>
+{{- end}}
+<tr><td style="padding:8px 24px 8px 24px;">
+<p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">Please review the complete rules at <a href="{{.RulesURL}}" style="color:#0b3d2e;">{{.RulesHost}}</a>.</p>
+<h2 style="margin:0 0 10px 0;font-size:17px;color:#0b3d2e;">Bathroom</h2>
+<p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;">A bathroom is available for your use on the deck.</p>
+<p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;">The bathroom code is <strong>{{.BathroomCode}}</strong> Enter.</p>
+<p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">Please help us keep the bathroom clean and operational. Be sure to close the door tightly behind you so critters don't get inside. Please report any issues with the bathroom right away.</p>
+<p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">Thank you for doing your part to protect North Landing, respect our neighbors, and keep the property enjoyable for everyone.</p>
+<p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">Enjoy your {{if .Year}}{{.Year}} {{end}}membership, and thank you for being part of the North Landing community!</p>
+</td></tr>
 <tr><td style="padding:0 24px 24px 24px;">
-<p style="margin:0;font-size:12px;line-height:1.6;color:#6b7c75;">This badge is non-transferable and valid only through the expiration shown. Questions? Reply to this email. Memberships and passes are managed on DiscGolfScene.</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:#54655e;">North Landing Homeowners Association<br>Email: <a href="mailto:{{.ContactEmail}}" style="color:#0b3d2e;">{{.ContactEmail}}</a></p>
 </td></tr>
 </table>
 </td></tr>

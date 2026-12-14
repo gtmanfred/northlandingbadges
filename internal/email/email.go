@@ -38,6 +38,10 @@ type Data struct {
 	AppleURL string
 	// GoogleURL is the Save-to-Google-Wallet link; empty hides that button.
 	GoogleURL string
+	// GoogleWalletTBD shows a non-clickable "TBD" Google Wallet placeholder in
+	// place of the button. It applies only when GoogleURL is empty, and is set
+	// while the Google Wallet feature flag is off.
+	GoogleWalletTBD bool
 	// Notice is the delivery-guard banner text (redirect mode).
 	Notice string
 	// SubjectPrefix is prepended to the subject (redirect mode).
@@ -75,8 +79,15 @@ type templateData struct {
 	RegistrationID string
 	AppleURL       string
 	GoogleURL      string
+	GoogleTBD      bool
 	Notice         string
 	BadgeCID       string
+	Year           string
+	Sections       []ruleSection
+	ContactEmail   string
+	RulesURL       string
+	RulesHost      string
+	BathroomCode   string
 }
 
 // Render builds the subject, HTML and plain-text bodies plus parts.
@@ -91,9 +102,11 @@ func Render(d Data) (Message, error) {
 
 	// Founder badges never expire, so the copy promises no date.
 	expiresText := "Never"
+	expiresYear := 0
 	subject := fmt.Sprintf("%sYour North Landing Community %s", d.SubjectPrefix, d.Badge.PassType.Label())
 	if d.Badge.Expires() {
 		expiresText = d.Badge.ExpiresAt.In(loc).Format(badge.DateLayout)
+		expiresYear = d.Badge.ExpiresAt.In(loc).Year()
 		subject = fmt.Sprintf("%sYour North Landing Community %s — expires %s",
 			d.SubjectPrefix, d.Badge.PassType.Label(), d.Badge.ExpiresAt.In(loc).Format("Jan 2, 2006"))
 	}
@@ -106,8 +119,15 @@ func Render(d Data) (Message, error) {
 		RegistrationID: d.Badge.Registration.ID,
 		AppleURL:       d.AppleURL,
 		GoogleURL:      d.GoogleURL,
+		GoogleTBD:      d.GoogleWalletTBD && d.GoogleURL == "",
 		Notice:         d.Notice,
 		BadgeCID:       BadgeCID,
+		Year:           yearWord(membershipYear(d.Badge.Registration.SeasonYear, expiresYear)),
+		Sections:       ruleSections,
+		ContactEmail:   ContactEmail,
+		RulesURL:       RulesURL,
+		RulesHost:      RulesHost,
+		BathroomCode:   BathroomCode,
 	}
 
 	var buf bytes.Buffer
@@ -135,6 +155,11 @@ func Render(d Data) (Message, error) {
 			Data:        d.PKPass,
 		})
 	}
+	msg.Attachments = append(msg.Attachments, Part{
+		Filename:    WaiverFilename,
+		ContentType: "application/pdf",
+		Data:        waiverPDF,
+	})
 	return msg, nil
 }
 
@@ -143,17 +168,53 @@ func plainText(td templateData) string {
 	if td.Notice != "" {
 		fmt.Fprintf(&b, "%s\n\n", td.Notice)
 	}
-	fmt.Fprintf(&b, "NORTH LANDING COMMUNITY\n\nHi %s, your %s is ready.\n\n", td.GuestName, td.PassTypeLabel)
+	forYear := ""
+	yearPrefix := ""
+	if td.Year != "" {
+		forYear = " for " + td.Year
+		yearPrefix = td.Year + " "
+	}
+	fmt.Fprintf(&b, "NORTH LANDING COMMUNITY\n\nHi %s,\n\n", td.GuestName)
+	fmt.Fprintf(&b, "Thank you for supporting North Landing%s! We're glad to have you as a member and hope you continue to enjoy the property and its amenities.\n\n", forYear)
+	b.WriteString("We have received your payment. Thank you!\n\n")
+	fmt.Fprintf(&b, "YOUR %sVIRTUAL MEMBERSHIP BADGE\n\n", strings.ToUpper(yearPrefix))
+	fmt.Fprintf(&b, "Your %sNorth Landing Disc Golf or Grounds virtual membership badge is ready!\n\n", yearPrefix)
+	b.WriteString("Use the link in this email to open your virtual membership badge, then follow the instructions to add it to your Apple Wallet or Google Wallet on your smartphone.\n\n")
+	b.WriteString("Please keep your virtual badge easily accessible on your phone and be prepared to show it whenever requested while on North Landing property. Physical membership badges will no longer be issued. ")
+	fmt.Fprintf(&b, "Your virtual badge serves as proof of your %smembership.\n\n", yearPrefix)
+	b.WriteString("IMPORTANT: Your virtual membership badge and its link are for your use only. Do not share your badge or its link with anyone else. Sharing your badge or its link will result in revocation of your membership without a refund.\n\n")
 	fmt.Fprintf(&b, "Pass type:    %s\n", td.PassTypeLabel)
 	fmt.Fprintf(&b, "Expires:      %s\n", td.ExpiresText)
 	fmt.Fprintf(&b, "Registration: %s\n", td.RegistrationID)
 	if td.AppleURL != "" {
 		fmt.Fprintf(&b, "\nAdd to Apple Wallet: %s\n", td.AppleURL)
 	}
-	if td.GoogleURL != "" {
+	switch {
+	case td.GoogleURL != "":
 		fmt.Fprintf(&b, "Save to Google Wallet: %s\n", td.GoogleURL)
+	case td.GoogleTBD:
+		b.WriteString("Google Wallet: TBD\n")
 	}
 	b.WriteString("\nThis badge is non-transferable and valid only through the expiration shown.\n")
+	b.WriteString("The Hold Harmless, Liability Release and Waiver Agreement is attached to this email for your records.\n")
+
+	for _, sec := range td.Sections {
+		fmt.Fprintf(&b, "\n%s\n", strings.ToUpper(sec.Title))
+		if sec.Intro != "" {
+			fmt.Fprintf(&b, "%s\n", sec.Intro)
+		}
+		b.WriteString("\n")
+		for _, r := range sec.Rules {
+			fmt.Fprintf(&b, "%s: %s\n", r.Label, r.Text)
+		}
+	}
+	fmt.Fprintf(&b, "\nPlease review the complete rules at %s.\n", td.RulesHost)
+
+	b.WriteString("\nBATHROOM\n\nA bathroom is available for your use on the deck.\nThe bathroom code is " + td.BathroomCode + " Enter.\n")
+	b.WriteString("Please help us keep the bathroom clean and operational. Be sure to close the door tightly behind you so critters don't get inside. Please report any issues with the bathroom right away.\n")
+	b.WriteString("\nThank you for doing your part to protect North Landing, respect our neighbors, and keep the property enjoyable for everyone.\n")
+	fmt.Fprintf(&b, "\nEnjoy your %smembership, and thank you for being part of the North Landing community!\n", yearPrefix)
+	fmt.Fprintf(&b, "\nNorth Landing Homeowners Association\nEmail: %s\n", td.ContactEmail)
 	return b.String()
 }
 

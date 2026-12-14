@@ -354,3 +354,178 @@ func TestRenderNonExpiringBadge(t *testing.T) {
 		t.Errorf("subject should not promise an expiry date for a founder badge, got %q", msg.Subject)
 	}
 }
+
+func TestRenderIncludesMembershipWording(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.Badge.Registration.SeasonYear = 2027
+	d.Badge.PassType = domain.PassTypeSeason
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	for _, want := range []string{
+		"Thank you for supporting North Landing for 2027!",
+		"We have received your payment. Thank you!",
+		"Your 2027 virtual membership badge",
+		"Physical membership badges will no longer be issued.",
+		"Sharing your badge or its link will result in revocation of your membership without a refund.",
+		"General property rules",
+		"No motorized vehicles",
+		"Disc golf rules",
+		"Found discs",
+		"Grounds &amp; fishing rules",
+		"Catch and release",
+		"Lake hours",
+		"Bathroom",
+		"52021",
+		"membership@northlanding.net",
+		"https://www.northlandinghoa.com/",
+	} {
+		if !strings.Contains(msg.HTML, want) {
+			t.Errorf("HTML missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		"Thank you for supporting North Landing for 2027!",
+		"IMPORTANT:",
+		"GENERAL PROPERTY RULES",
+		"GROUNDS & FISHING RULES",
+		"Lake hours:",
+		"The bathroom code is 52021",
+		"membership@northlanding.net",
+	} {
+		if !strings.Contains(msg.Text, want) {
+			t.Errorf("text body missing %q", want)
+		}
+	}
+}
+
+func TestRenderOmitsYearWhenNoneKnown(t *testing.T) {
+	t.Parallel()
+	msg, err := email.Render(email.Data{
+		Badge: domain.Badge{
+			Registration: domain.Registration{
+				ID: "reg-1", Name: "A Founder", Email: "f@example.com",
+				PurchasedAt: time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC),
+			},
+			PassType: domain.PassTypeFounder,
+		},
+		Location: time.UTC,
+	})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !strings.Contains(msg.Text, "Thank you for supporting North Landing!") {
+		t.Errorf("founder copy should drop the year, got:\n%s", msg.Text)
+	}
+	if strings.Contains(msg.Text, "0001") || strings.Contains(msg.Text, "for 0") {
+		t.Errorf("zero year leaked into copy:\n%s", msg.Text)
+	}
+}
+
+func TestRenderAttachesHoldHarmlessWaiver(t *testing.T) {
+	t.Parallel()
+	msg, err := email.Render(testData())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	var found *email.Part
+	for i := range msg.Attachments {
+		if msg.Attachments[i].ContentType == "application/pdf" {
+			found = &msg.Attachments[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("no PDF attachment")
+	}
+	if found.Filename != email.WaiverFilename {
+		t.Errorf("Filename = %q, want %q", found.Filename, email.WaiverFilename)
+	}
+	if !bytes.HasPrefix(found.Data, []byte("%PDF-")) {
+		t.Error("waiver attachment is not a PDF")
+	}
+	if !strings.Contains(msg.HTML, "Hold Harmless") || !strings.Contains(msg.Text, "Hold Harmless") {
+		t.Error("body should mention the attached hold harmless agreement")
+	}
+}
+
+func TestRenderWaiverAttachedWithoutPKPass(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.PKPass = nil
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if len(msg.Attachments) != 1 || msg.Attachments[0].ContentType != "application/pdf" {
+		t.Errorf("attachments = %+v, want only the waiver", msg.Attachments)
+	}
+}
+
+func TestMIMEIncludesWaiverAttachment(t *testing.T) {
+	t.Parallel()
+	msg, err := email.Render(testData())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	raw, err := msg.MIME(email.MIMEOptions{
+		From: mail.Address{Address: "club@gmail.com"}, To: []string{"casey@example.com"},
+		Date: time.Date(2026, 7, 4, 10, 5, 0, 0, time.UTC), Boundary: "nlbadge",
+	})
+	if err != nil {
+		t.Fatalf("MIME: %v", err)
+	}
+	if !bytes.Contains(raw, []byte(`Content-Type: application/pdf; name="`+email.WaiverFilename+`"`)) {
+		t.Error("MIME output has no waiver PDF part")
+	}
+}
+
+func TestRenderGoogleWalletTBDPlaceholder(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.GoogleURL = ""
+	d.GoogleWalletTBD = true
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !strings.Contains(msg.HTML, "Google Wallet") || !strings.Contains(msg.HTML, "TBD") {
+		t.Error("HTML should show a Google Wallet TBD placeholder")
+	}
+	if strings.Contains(msg.HTML, "pay.google.com") {
+		t.Error("placeholder must not carry a link")
+	}
+	if !strings.Contains(msg.Text, "Google Wallet: TBD") {
+		t.Errorf("text body missing TBD line:\n%s", msg.Text)
+	}
+}
+
+func TestRenderGoogleLinkBeatsTBDPlaceholder(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.GoogleWalletTBD = true
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if strings.Contains(msg.HTML, "TBD") || strings.Contains(msg.Text, "TBD") {
+		t.Error("TBD shown even though a real Google link exists")
+	}
+	if !strings.Contains(msg.HTML, "Save to Google Wallet") {
+		t.Error("real Google button missing")
+	}
+}
+
+func TestRenderNoTBDByDefault(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.GoogleURL = ""
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if strings.Contains(msg.HTML, "TBD") || strings.Contains(msg.Text, "TBD") {
+		t.Error("TBD shown without the flag-off signal")
+	}
+}
