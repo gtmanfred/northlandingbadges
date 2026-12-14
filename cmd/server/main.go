@@ -100,7 +100,7 @@ func run(log *slog.Logger) error {
 		"email_mode", cfg.EmailMode,
 		"club_timezone", cfg.ClubTimezone.String(),
 		"apple_wallet", cfg.Apple.Configured(),
-		"google_wallet", cfg.Google.Configured(),
+		"google_wallet", cfg.Google.Active(),
 		"ingest_polling", cfg.DGS.Configured(),
 		"db_path", cfg.DBPath)
 
@@ -177,12 +177,14 @@ func buildService(cfg *config.Config, db *store.Store, log *slog.Logger) (*poll.
 		log.Warn("apple wallet is not configured: emails will ship without a .pkpass")
 	}
 
-	if cfg.Google.Configured() {
+	if cfg.Google.Active() {
 		issuer, err := googlepass.NewIssuer(cfg.Google)
 		if err != nil {
 			return nil, err
 		}
 		svc.Google = issuer
+	} else if !cfg.Google.Enabled {
+		log.Info("google wallet is disabled (GOOGLE_WALLET_ENABLED=false): emails will ship without a save link")
 	} else {
 		log.Warn("google wallet is not configured: emails will ship without a save link")
 	}

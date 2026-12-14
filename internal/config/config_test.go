@@ -212,6 +212,51 @@ func TestWalletConfiguredPredicates(t *testing.T) {
 	}
 }
 
+func TestGoogleWalletFlag(t *testing.T) {
+	t.Parallel()
+	creds := map[string]string{
+		"GOOGLE_ISSUER_ID":  "3388000000000000000",
+		"GOOGLE_CLASS_ID":   "3388000000000000000.northlanding",
+		"GOOGLE_SA_EMAIL":   "wallet@proj.iam.gserviceaccount.com",
+		"GOOGLE_SA_KEY_PEM": "-----BEGIN PRIVATE KEY-----",
+	}
+	cases := []struct {
+		name    string
+		flag    string
+		want    bool
+		wantErr bool
+	}{
+		{"unset defaults on", "", true, false},
+		{"true", "true", true, false},
+		{"false", "false", false, false},
+		{"zero", "0", false, false},
+		{"off", "off", false, false},
+		{"garbage fails fast", "maybe", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			vars := map[string]string{"GOOGLE_WALLET_ENABLED": tc.flag}
+			for k, v := range creds {
+				vars[k] = v
+			}
+			cfg, err := config.Load(env(vars))
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.Google.Active(); got != tc.want {
+				t.Errorf("Google.Active() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadRejectsNilGetenv(t *testing.T) {
 	t.Parallel()
 	if _, err := config.Load(nil); err == nil {

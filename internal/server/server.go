@@ -105,7 +105,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 		Version:       s.version,
 		ClubTimezone:  s.cfg.ClubTimezone.String(),
 		AppleWallet:   s.cfg.Apple.Configured(),
-		GoogleWallet:  s.cfg.Google.Configured(),
+		GoogleWallet:  s.cfg.Google.Active(),
 		IngestPolling: s.cfg.DGS.Configured(),
 	}
 	if resp.EmailMode == "" {
