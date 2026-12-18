@@ -24,6 +24,9 @@ const (
 	ModeDryRun EmailMode = "dry_run"
 )
 
+// DefaultReplyTo is the membership inbox that replies to badge emails reach.
+const DefaultReplyTo = "membership@northlanding.net"
+
 // DefaultSMTPAddr is Gmail's submission endpoint (STARTTLS).
 const DefaultSMTPAddr = "smtp.gmail.com:587"
 
@@ -49,6 +52,9 @@ type Config struct {
 	GmailAppPassword string
 	SMTPAddr         string
 	FromName         string
+	// ReplyTo is the Reply-To address on badge emails (EMAIL_REPLY_TO), so replies
+	// reach the membership inbox even though the From address is send-only.
+	ReplyTo string
 
 	ClubTimezone *time.Location
 
@@ -168,6 +174,7 @@ func Load(getenv Getenv) (*Config, error) {
 		GmailAppPassword: getenv("GMAIL_APP_PASSWORD"),
 		SMTPAddr:         get("SMTP_ADDR", DefaultSMTPAddr),
 		FromName:         get("EMAIL_FROM_NAME", "North Landing Community"),
+		ReplyTo:          NormalizeAddress(get("EMAIL_REPLY_TO", DefaultReplyTo)),
 		DGS: DGSConfig{
 			BaseURL:    get("DGS_BASE_URL", DefaultDGSBaseURL),
 			EventSlug:  get("DGS_EVENT_SLUG", ""),

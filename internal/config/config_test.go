@@ -257,6 +257,24 @@ func TestGoogleWalletFlag(t *testing.T) {
 	}
 }
 
+func TestReplyToAddress(t *testing.T) {
+	t.Parallel()
+	def, err := config.Load(env(nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if def.ReplyTo != "membership@northlanding.net" {
+		t.Errorf("default ReplyTo = %q", def.ReplyTo)
+	}
+	over, err := config.Load(env(map[string]string{"EMAIL_REPLY_TO": " Other@Example.com "}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if over.ReplyTo != "other@example.com" {
+		t.Errorf("override ReplyTo = %q", over.ReplyTo)
+	}
+}
+
 func TestLoadRejectsNilGetenv(t *testing.T) {
 	t.Parallel()
 	if _, err := config.Load(nil); err == nil {

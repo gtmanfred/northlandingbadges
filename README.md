@@ -100,6 +100,7 @@ Optional:
 | `CLUB_TIMEZONE` | `America/New_York` | Drives every expiration wall clock. |
 | `SMTP_ADDR` | `smtp.gmail.com:587` | |
 | `EMAIL_FROM_NAME` | `North Landing Community` | |
+| `EMAIL_REPLY_TO` | `membership@northlanding.net` | Reply-To on badge emails. The sender is `GMAIL_USER` (set to `noreply@northlanding.net`), so replies are redirected here. |
 | `DGS_EVENT_SLUG` | — | Membership event slug, e.g. `North_Landing_Disc_Golf_Membership_2026_Season`. Update yearly. Unset means webhook-only; poll cycles become no-ops. |
 | `DGS_SEASON_YEAR` | — | Season year, e.g. `2026`. Update yearly, alongside the slug. |
 | `DGS_EMAIL`, `DGS_PASSWORD` | — | Club-admin login with staff access on that event. |
@@ -171,7 +172,7 @@ fly volumes create badges_data --region ord --size 1   # must match primary_regi
 
 fly secrets set \
   POLL_TRIGGER_TOKEN="$(openssl rand -hex 32)" \
-  GMAIL_USER="northlandingdgc@gmail.com" \
+  GMAIL_USER="noreply@northlanding.net" \
   GMAIL_APP_PASSWORD="xxxx xxxx xxxx xxxx" \
   DGS_EVENT_SLUG="North_Landing_Disc_Golf_Membership_2026_Season" \
   DGS_SEASON_YEAR="2026" \

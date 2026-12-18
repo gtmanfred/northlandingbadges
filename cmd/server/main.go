@@ -144,7 +144,8 @@ func buildService(cfg *config.Config, db *store.Store, log *slog.Logger) (*poll.
 		}
 	}
 	from := mail.Address{Name: cfg.FromName, Address: cfg.GmailUser}
-	deliverer := mailer.New(guard, transport, from, log)
+	deliverer := mailer.New(guard, transport, from, log).
+		WithReplyTo(mail.Address{Name: cfg.FromName, Address: cfg.ReplyTo})
 
 	svc := &poll.Service{
 		Store:    db,

@@ -529,3 +529,38 @@ func TestRenderNoTBDByDefault(t *testing.T) {
 		t.Error("TBD shown without the flag-off signal")
 	}
 }
+
+func TestMIMEWritesReplyTo(t *testing.T) {
+	t.Parallel()
+	msg, err := email.Render(testData())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	opts := email.MIMEOptions{
+		From:    mail.Address{Name: "North Landing Community", Address: "noreply@northlanding.net"},
+		ReplyTo: mail.Address{Name: "North Landing Membership", Address: "membership@northlanding.net"},
+		To:      []string{"casey@example.com"},
+		Date:    time.Date(2026, 7, 4, 10, 5, 0, 0, time.UTC),
+	}
+	raw, err := msg.MIME(opts)
+	if err != nil {
+		t.Fatalf("MIME: %v", err)
+	}
+	parsed, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	addrs, err := parsed.Header.AddressList("Reply-To")
+	if err != nil || len(addrs) != 1 || addrs[0].Address != "membership@northlanding.net" {
+		t.Errorf("Reply-To = %v, err %v", addrs, err)
+	}
+
+	opts.ReplyTo = mail.Address{}
+	raw, err = msg.MIME(opts)
+	if err != nil {
+		t.Fatalf("MIME: %v", err)
+	}
+	if bytes.Contains(raw, []byte("Reply-To:")) {
+		t.Error("Reply-To header written with no address configured")
+	}
+}

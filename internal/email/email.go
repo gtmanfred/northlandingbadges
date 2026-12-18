@@ -221,7 +221,10 @@ func plainText(td templateData) string {
 // MIMEOptions makes serialization deterministic, which the golden-file test in
 // CI depends on.
 type MIMEOptions struct {
-	From      mail.Address
+	From mail.Address
+	// ReplyTo, when it has an address, is written as the Reply-To header so
+	// replies reach a monitored inbox rather than the send-only From address.
+	ReplyTo   mail.Address
 	To        []string
 	Date      time.Time
 	MessageID string
@@ -261,6 +264,9 @@ func (m Message) MIME(opts MIMEOptions) ([]byte, error) {
 
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "From: %s\r\n", opts.From.String())
+	if opts.ReplyTo.Address != "" {
+		fmt.Fprintf(&out, "Reply-To: %s\r\n", opts.ReplyTo.String())
+	}
 	fmt.Fprintf(&out, "To: %s\r\n", strings.Join(opts.To, ", "))
 	fmt.Fprintf(&out, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", m.Subject))
 	fmt.Fprintf(&out, "Date: %s\r\n", opts.Date.Format(time.RFC1123Z))

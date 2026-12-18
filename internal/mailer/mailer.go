@@ -64,6 +64,7 @@ type Mailer struct {
 	guard     Guard
 	transport Transport
 	from      mail.Address
+	replyTo   mail.Address
 	log       *slog.Logger
 	clock     func() time.Time
 }
@@ -74,6 +75,13 @@ func New(guard Guard, transport Transport, from mail.Address, logger *slog.Logge
 		logger = slog.Default()
 	}
 	return &Mailer{guard: guard, transport: transport, from: from, log: logger, clock: time.Now}
+}
+
+// WithReplyTo sets the Reply-To address on every message and returns the Mailer.
+// A zero address leaves replies going to From.
+func (m *Mailer) WithReplyTo(addr mail.Address) *Mailer {
+	m.replyTo = addr
+	return m
 }
 
 // Mode reports the active delivery guard mode.
@@ -110,6 +118,7 @@ func (m *Mailer) Deliver(ctx context.Context, registrationID string, data email.
 	}
 	raw, err := msg.MIME(email.MIMEOptions{
 		From:      m.from,
+		ReplyTo:   m.replyTo,
 		To:        recipients,
 		Date:      m.clock(),
 		MessageID: m.messageID(registrationID),
