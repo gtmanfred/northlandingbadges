@@ -77,6 +77,7 @@ Version 2 changed the QR code from the registrant's PDGA page to their registrat
 | `POST /tasks/poll` | `Authorization: Bearer $POLL_TRIGGER_TOKEN` (or `X-Poll-Token`) | Runs one poll cycle. Idempotent. Returns a JSON report. `401` without a valid token. |
 | `POST /webhooks/discgolfscene` | `DGS_WEBHOOK_SECRET` (falls back to the poll token) | Processes one registration payload. |
 | `GET /passes/{id}.pkpass?t=…` | per-pass token from the email link | Serves the signed Apple Wallet bundle. |
+| `GET /api/verify/{id}` | none | Gate scanner lookup. `{id}` is the registration ID encoded in the badge QR. Returns `{"status":"valid","name":"..."}` or `{"status":"invalid"}` (unknown, removed from DiscGolfScene, expired or malformed all look the same), or `503 {"status":"unavailable"}` when DiscGolfScene cannot be reached and nothing is cached. Answers come from a snapshot of the DiscGolfScene export refreshed at most every `ROSTER_TTL`. |
 | `GET /admin/processed[?year=YYYY]` | `ADMIN_TOKEN` (falls back to the poll token) | Lists processed registrations — email, pass type, expiry, action — newest first. `year` filters on badge expiry year; founder badges never expire and so appear only unfiltered. `400` on a non-numeric year. |
 | `DELETE /admin/processed/{id}` | `ADMIN_TOKEN` (falls back to the poll token) | Forgets one registration and its stored passes, so the next cycle re-issues the badge. Any emailed wallet link for it stops working. `404` if unknown. |
 
@@ -118,6 +119,7 @@ Optional:
 | `DGS_EMAIL`, `DGS_PASSWORD` | — | Club-admin login with staff access on that event. |
 | `DGS_BASE_URL` | `https://www.discgolfscene.com` | Origin for login and the export. Override only for tests. |
 | `DGS_WEBHOOK_SECRET` | poll token | Secret for the webhook endpoint. |
+| `ROSTER_TTL` | `5m` | How long a DiscGolfScene export snapshot is trusted for gate verification (Go duration, for example `90s`). A registration removed on DiscGolfScene shows as invalid within this long. |
 | `ADMIN_TOKEN` | poll token | Secret for the `/admin` endpoints. Set it to grant ledger read/delete without handing out the scheduler's trigger. |
 | `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID`, `APPLE_CERT_PEM`, `APPLE_KEY_PEM`, `APPLE_WWDR_PEM`, `APPLE_ORG_NAME` | — | Unset means emails ship without a `.pkpass`. |
 | `GOOGLE_WALLET_ENABLED` | `on` | Feature flag: `on` (also `true`/`1`/`yes`), `off` (also `false`/`0`/`no`), or `apple`. `off` drops the Save-to-Google-Wallet button (emails show a "TBD" placeholder) even when credentials are set. `apple` mints no Google link and points the "Add to Google Wallet" button at the Apple `.pkpass`, which Google Wallet on Android can import; it needs the Apple settings above but no Google credentials. |
@@ -244,7 +246,7 @@ go run ./cmd/mintpass -name "Test Member" -email you@example.com -pdga 123456
 
 AirDrop the result to an iPhone. `-testkeys` signs with the throwaway certs
 instead, which is enough to inspect layout but produces a pass iOS refuses to
-add. Other flags: `-type`, `-year`, `-slug`, `-out`, `-print-json`.
+add. Other flags: `-type`, `-year`, `-slug`, `-out`, `-print-json`. The `-pdga` flag only sets the caption under the QR; the QR itself always encodes the registration ID. To mint a pass that the gate scanner will accept, pass the real event slug and a registrant's email: `-slug "$DGS_EVENT_SLUG" -email registrant@example.com`.
 
 ### Google Wallet class template
 
