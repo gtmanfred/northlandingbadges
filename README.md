@@ -221,6 +221,54 @@ fly secrets unset EMAIL_MODE EMAIL_ALLOWLIST   # back to live
 Remember to set the `EXPECTED_EMAIL_MODE` repository variable while testing, or
 the post-deploy smoke test will (correctly) fail the deploy.
 
+> Do not use this on production to rehearse a badge version bump. A reissue records
+> each registration at the new version even when the delivery guard suppresses the
+> email, so a guarded run on the production ledger uses the reissue up for everyone
+> it skipped. Use a review app (below).
+
+### Review apps (one per pull request, allowlist, one recipient)
+
+Every pull request from a branch in this repository is deployed by
+`.github/workflows/review-app.yml` to its own Fly app,
+`https://northlandingbadges-pr-<number>.fly.dev`, and the app is destroyed when the PR
+closes. Each has its own volume and ledger, reads the real DiscGolfScene export, and is
+pinned (in `fly.review.toml`) to `EMAIL_MODE=allowlist`, so only the addresses in the
+`REVIEW_EMAIL_ALLOWLIST` secret can be mailed. Fork PRs are skipped. Nothing schedules
+polls on a review app.
+
+One-time setup (needs your GitHub and Fly access):
+
+1. Create an org-scoped Fly token: `fly tokens org <your-org>`.
+2. In the repository settings, create an environment named `review`, with the variable
+   `FLY_ORG` (your Fly org slug) and these secrets: `FLY_API_TOKEN`,
+   `REVIEW_EMAIL_ALLOWLIST` (your own address only), `REVIEW_POLL_TOKEN` (any long random
+   string), `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DGS_EVENT_SLUG`, `DGS_SEASON_YEAR`,
+   `DGS_EMAIL`, `DGS_PASSWORD`. Use the same SMTP and DiscGolfScene values as production.
+   Values cannot contain spaces (the action splits secrets on whitespace), so write the
+   Gmail app password without the spaces Google shows.
+
+Use it:
+
+```sh
+APP=northlandingbadges-pr-123            # your PR number
+curl -s https://$APP.fly.dev/healthz | jq '{status, email_mode, version}'   # email_mode must be "allowlist"
+curl -s -X POST -H "Authorization: Bearer $REVIEW_POLL_TOKEN" https://$APP.fly.dev/tasks/poll | jq
+curl -s -H "Authorization: Bearer $REVIEW_POLL_TOKEN" https://$APP.fly.dev/admin/processed | jq
+```
+
+You only receive mail if the event has a registration with your own email address.
+Point the Android scanner at it with `./gradlew assembleDebug -PapiBaseUrl=...`, or, with the release-style build, switch the running app to the PR in developer mode (tap the top right corner seven times, enter the PR number).
+Every push redeploys the PR's code to the same app and keeps its ledger. To rehearse a
+badge version bump you need a ledger at the old version first: before the first poll,
+deploy `main` to the app by hand (copy `fly.review.toml` into a `main` checkout, then
+`fly deploy -c fly.review.toml -a $APP`), poll, then push to the PR (or re-run the
+workflow) so the new version deploys, and poll again.
+
+Review apps build badges and emails but no Apple pass (the Apple PEM secrets are
+multi-line and cannot go through the action), so the pass QR is covered by unit tests
+and `cmd/mintpass` rather than by a review app. If the workflow fails or you close the
+PR with the app left behind, remove it with `fly apps destroy $APP`.
+
 ### Wallet credentials
 
 * **Apple** — in the Apple Developer portal create a Pass Type ID

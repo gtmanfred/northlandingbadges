@@ -1,0 +1,42 @@
+name: Review app
+
+# Deploys each same-repo pull request to its own Fly app and destroys it when the
+# PR closes. Triggered by the plain pull_request event (never the privileged
+# target variant) so PR code never runs with secrets it was not meant to see; fork
+# PRs are skipped entirely.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  review-app:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: review
+    concurrency:
+      group: pr-${{ github.event.number }}
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event.action != 'closed'
+
+      - uses: superfly/fly-pr-review-apps@1.5.0
+        with:
+          name: northlandingbadges-pr-${{ github.event.number }}
+          config: fly.review.toml
+          region: ord
+          org: ${{ vars.FLY_ORG }}
+          secrets: >-
+            BASE_URL=https://northlandingbadges-pr-${{ github.event.number }}.fly.dev
+            EMAIL_ALLOWLIST=${{ secrets.REVIEW_EMAIL_ALLOWLIST }}
+            POLL_TRIGGER_TOKEN=${{ secrets.REVIEW_POLL_TOKEN }}
+            GMAIL_USER=${{ secrets.GMAIL_USER }}
+            GMAIL_APP_PASSWORD=${{ secrets.GMAIL_APP_PASSWORD }}
+            DGS_EVENT_SLUG=${{ secrets.DGS_EVENT_SLUG }}
+            DGS_SEASON_YEAR=${{ secrets.DGS_SEASON_YEAR }}
+            DGS_EMAIL=${{ secrets.DGS_EMAIL }}
+            DGS_PASSWORD=${{ secrets.DGS_PASSWORD }}
