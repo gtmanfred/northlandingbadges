@@ -389,6 +389,8 @@ The `android/` directory holds the gate phone app. It scans the QR code on a bad
 
 `API_BASE_URL` defaults to `https://northlandingbadges.fly.dev` and can be overridden at build time with `./gradlew assembleDebug -PapiBaseUrl=...`.
 
+The Gradle wrapper is not committed yet. Generate it once: install Gradle (or open `android/` in Android Studio, which can generate it), run `cd android && gradle wrapper --gradle-version 8.10.2`, and commit the generated `gradlew`, `gradlew.bat` and `gradle/wrapper` files. After that, use `./gradlew`.
+
 ```bash
 cd android && ./gradlew assembleDebug
 # APK: android/app/build/outputs/apk/debug/app-debug.apk
