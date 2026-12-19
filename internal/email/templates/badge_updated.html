@@ -30,6 +30,8 @@
 {{- end}}
 {{- if .GoogleURL}}
 <a href="{{.GoogleURL}}" style="display:block;background:#1a73e8;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 20px;border-radius:8px;">Save to Google Wallet</a>
+{{- else if .GoogleViaApple}}
+<a href="{{.AppleURL}}" style="display:block;background:#1a73e8;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 20px;border-radius:8px;">Add to Google Wallet</a>
 {{- else if .GoogleTBD}}
 <div style="display:block;background:#e4e8e6;color:#54655e;font-size:15px;font-weight:600;padding:14px 20px;border-radius:8px;">Google Wallet <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:10px;background:#54655e;color:#ffffff;font-size:11px;letter-spacing:1px;">TBD</span></div>
 {{- end}}

@@ -257,6 +257,56 @@ func TestGoogleWalletFlag(t *testing.T) {
 	}
 }
 
+func TestGoogleWalletMode(t *testing.T) {
+	t.Parallel()
+	creds := map[string]string{
+		"GOOGLE_ISSUER_ID":  "3388000000000000000",
+		"GOOGLE_CLASS_ID":   "3388000000000000000.northlanding",
+		"GOOGLE_SA_EMAIL":   "wallet@proj.iam.gserviceaccount.com",
+		"GOOGLE_SA_KEY_PEM": "-----BEGIN PRIVATE KEY-----",
+	}
+	cases := []struct {
+		name      string
+		flag      string
+		creds     bool
+		wantMode  config.GoogleMode
+		wantApple bool
+		wantAct   bool
+	}{
+		{"unset is on", "", true, config.GoogleModeOn, false, true},
+		{"on", "on", true, config.GoogleModeOn, false, true},
+		{"off", "off", true, config.GoogleModeOff, false, false},
+		{"apple", "apple", true, config.GoogleModeApple, true, false},
+		{"apple is case-insensitive", " Apple ", true, config.GoogleModeApple, true, false},
+		{"apple needs no google credentials", "apple", false, config.GoogleModeApple, true, false},
+		{"on without credentials is inactive", "true", false, config.GoogleModeOn, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			vars := map[string]string{"GOOGLE_WALLET_ENABLED": tc.flag}
+			if tc.creds {
+				for k, v := range creds {
+					vars[k] = v
+				}
+			}
+			cfg, err := config.Load(env(vars))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.Google.Mode != tc.wantMode {
+				t.Errorf("Mode = %q, want %q", cfg.Google.Mode, tc.wantMode)
+			}
+			if got := cfg.Google.ViaApplePass(); got != tc.wantApple {
+				t.Errorf("ViaApplePass() = %v, want %v", got, tc.wantApple)
+			}
+			if got := cfg.Google.Active(); got != tc.wantAct {
+				t.Errorf("Active() = %v, want %v", got, tc.wantAct)
+			}
+		})
+	}
+}
+
 func TestReplyToAddress(t *testing.T) {
 	t.Parallel()
 	def, err := config.Load(env(nil))

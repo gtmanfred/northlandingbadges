@@ -52,6 +52,9 @@ type Service struct {
 	// GoogleWalletTBD makes emails show a "TBD" Google Wallet placeholder. Set
 	// while the GOOGLE_WALLET_ENABLED flag is off.
 	GoogleWalletTBD bool
+	// GoogleViaApplePass makes emails offer the Apple .pkpass under an "Add to
+	// Google Wallet" button. Set when GOOGLE_WALLET_ENABLED=apple.
+	GoogleViaApplePass bool
 	// BadgeVersion is the badge/email version to deliver. Zero means badge.Version;
 	// the field exists so tests can advance the version without editing the constant.
 	BadgeVersion int
@@ -279,7 +282,11 @@ func (s *Service) build(ctx context.Context, reg domain.Registration, passType d
 		return Outcome{}, err
 	}
 
-	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc, GoogleWalletTBD: s.GoogleWalletTBD, BadgeUpdated: reissue}
+	data := email.Data{
+		Badge: b, BadgePNG: artwork, Location: loc,
+		GoogleWalletTBD: s.GoogleWalletTBD, GoogleViaApplePass: s.GoogleViaApplePass,
+		BadgeUpdated: reissue,
+	}
 
 	var pkpass []byte
 	if s.Apple != nil {
