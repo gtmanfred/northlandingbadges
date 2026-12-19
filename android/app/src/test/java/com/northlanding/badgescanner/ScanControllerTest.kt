@@ -25,6 +25,10 @@ class ScanControllerTest {
         }
     }
 
+    private class ThrowingClient(private val failure: Exception) : VerifyClient {
+        override suspend fun verify(registrationId: String): VerifyResult = throw failure
+    }
+
     private val id = "0123456789ab"
 
     @Test
@@ -121,5 +125,15 @@ class ScanControllerTest {
         controller.onScanned("aaaaaaaaaaaa")
         runCurrent()
         assertEquals(2, client.calls)
+    }
+
+    @Test
+    fun anUnexpectedExceptionFromTheClientShowsErrorInsteadOfStickingOnChecking() = runTest {
+        val controller = ScanController(ThrowingClient(IllegalArgumentException("bad url")), this)
+
+        controller.onScanned(id)
+        runCurrent()
+
+        assertEquals(ScanState.Error, controller.state.value)
     }
 }

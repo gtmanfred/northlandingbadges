@@ -1,5 +1,6 @@
 package com.northlanding.badgescanner
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,7 +46,15 @@ class ScanController(
         if (!_state.compareAndSet(ScanState.Scanning, ScanState.Checking)) return
 
         scope.launch {
-            _state.value = when (val result = client.verify(id)) {
+            // Whatever the client throws, the state must leave Checking.
+            val result = try {
+                client.verify(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                VerifyResult.Error
+            }
+            _state.value = when (result) {
                 is VerifyResult.Valid -> ScanState.Valid(result.name)
                 VerifyResult.Invalid -> ScanState.Invalid
                 VerifyResult.Error -> ScanState.Error
