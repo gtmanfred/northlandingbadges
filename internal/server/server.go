@@ -22,6 +22,7 @@ import (
 	"github.com/northlanding/badges/internal/dgs"
 	"github.com/northlanding/badges/internal/domain"
 	"github.com/northlanding/badges/internal/poll"
+	"github.com/northlanding/badges/internal/roster"
 	"github.com/northlanding/badges/internal/store"
 )
 
@@ -34,12 +35,22 @@ type Runner interface {
 	ProcessClassified(ctx context.Context, reg domain.Registration, passType domain.PassType) (poll.Outcome, error)
 }
 
+// RosterLookup answers whether a registration is currently on DiscGolfScene.
+// *roster.Roster satisfies it.
+type RosterLookup interface {
+	Lookup(ctx context.Context, id string) (roster.Entry, bool, error)
+}
+
 // Options configures the HTTP handler.
 type Options struct {
 	Config *config.Config
 	Runner Runner
 	Store  *store.Store
-	Log    *slog.Logger
+	// Roster backs GET /api/verify/{id}. Nil makes the endpoint answer 503.
+	Roster RosterLookup
+	// Now is the clock used to judge expiry; nil means time.Now.
+	Now func() time.Time
+	Log *slog.Logger
 	// Version is reported by /healthz to identify the running build.
 	Version string
 }
@@ -49,6 +60,8 @@ type Server struct {
 	cfg     *config.Config
 	runner  Runner
 	store   *store.Store
+	roster  RosterLookup
+	now     func() time.Time
 	log     *slog.Logger
 	version string
 }
@@ -69,7 +82,11 @@ func New(opts Options) (*Server, error) {
 	if version == "" {
 		version = "dev"
 	}
-	return &Server{cfg: opts.Config, runner: opts.Runner, store: opts.Store, log: log, version: version}, nil
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &Server{cfg: opts.Config, runner: opts.Runner, store: opts.Store, roster: opts.Roster, now: now, log: log, version: version}, nil
 }
 
 // Handler returns the routed HTTP handler.
@@ -78,6 +95,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("POST /tasks/poll", s.handlePoll)
 	mux.HandleFunc("POST /webhooks/discgolfscene", s.handleWebhook)
+	mux.HandleFunc("GET /api/verify/{id}", s.handleVerify)
 	mux.HandleFunc("GET /passes/{id}", s.handlePassDownload)
 	mux.HandleFunc("GET /admin/processed", s.handleAdminListProcessed)
 	mux.HandleFunc("DELETE /admin/processed/{id}", s.handleAdminDeleteProcessed)
@@ -195,6 +213,43 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		"pass_type":       string(outcome.PassType),
 		"expires_at":      formatTime(outcome.ExpiresAt),
 	})
+}
+
+// VerifyResponse is the GET /api/verify/{id} body. Name is only ever set when
+// Status is "valid".
+type VerifyResponse struct {
+	Status string `json:"status"`
+	Name   string `json:"name,omitempty"`
+}
+
+// handleVerify is the gate scanner's lookup. It is public on purpose: the QR
+// carries nothing but the registration ID, and the only thing a caller can learn
+// is a valid holder's name. Unknown, removed, expired and malformed IDs all give
+// the same "invalid" so the endpoint reveals nothing extra.
+func (s *Server) handleVerify(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+
+	id := r.PathValue("id")
+	if !dgs.IsRegistrationID(id) {
+		writeJSON(w, http.StatusOK, VerifyResponse{Status: "invalid"})
+		return
+	}
+	if s.roster == nil {
+		writeJSON(w, http.StatusServiceUnavailable, VerifyResponse{Status: "unavailable"})
+		return
+	}
+
+	entry, found, err := s.roster.Lookup(r.Context(), id)
+	if err != nil {
+		s.log.Error("verify lookup failed", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, VerifyResponse{Status: "unavailable"})
+		return
+	}
+	if !found || !entry.ValidAt(s.now()) {
+		writeJSON(w, http.StatusOK, VerifyResponse{Status: "invalid"})
+		return
+	}
+	writeJSON(w, http.StatusOK, VerifyResponse{Status: "valid", Name: entry.Name})
 }
 
 // handlePassDownload serves the .pkpass behind the "Add to Apple Wallet" button.

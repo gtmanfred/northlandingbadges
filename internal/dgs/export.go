@@ -51,6 +51,21 @@ func RegistrationID(eventSlug, email string) string {
 	return hex.EncodeToString(sum[:])[:idLength]
 }
 
+// IsRegistrationID reports whether s has the shape RegistrationID produces:
+// exactly idLength lowercase hex characters. The public verify endpoint uses it
+// to reject garbage before consulting the roster.
+func IsRegistrationID(s string) bool {
+	if len(s) != idLength {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseExport turns the club-admin CSV export into classified candidates.
 //
 // Returns the rows it could read plus a RowError per row it could not, so one
