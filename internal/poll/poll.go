@@ -52,7 +52,10 @@ type Service struct {
 	// GoogleWalletTBD makes emails show a "TBD" Google Wallet placeholder. Set
 	// while the GOOGLE_WALLET_ENABLED flag is off.
 	GoogleWalletTBD bool
-	Location        *time.Location
+	// BadgeVersion is the badge/email version to deliver. Zero means badge.Version;
+	// the field exists so tests can advance the version without editing the constant.
+	BadgeVersion int
+	Location     *time.Location
 	// BaseURL is the public origin used to build the Apple Wallet download link.
 	BaseURL string
 	Log     *slog.Logger
@@ -67,6 +70,7 @@ type Report struct {
 	Sent           int      `json:"sent"`
 	SkippedGuard   int      `json:"skipped_by_guard"`
 	Redirected     int      `json:"redirected"`
+	Reissued       int      `json:"reissued"`
 	DryRun         int      `json:"dry_run"`
 	Unclassified   int      `json:"unclassified"`
 	SkippedFounder int      `json:"skipped_founder_existing"`
@@ -79,9 +83,12 @@ type Report struct {
 type Outcome struct {
 	RegistrationID string
 	Duplicate      bool
-	Action         mailer.Action
-	ExpiresAt      time.Time
-	PassType       domain.PassType
+	// Reissued marks a registration re-delivered because its recorded badge
+	// version was older than the current one.
+	Reissued  bool
+	Action    mailer.Action
+	ExpiresAt time.Time
+	PassType  domain.PassType
 }
 
 // RunCycle processes every registration the fetcher returns.
@@ -139,6 +146,9 @@ func (s *Service) RunCycle(ctx context.Context) (Report, error) {
 			continue
 		}
 		report.Processed++
+		if outcome.Reissued {
+			report.Reissued++
+		}
 		switch outcome.Action {
 		case mailer.ActionSent:
 			report.Sent++
@@ -155,7 +165,7 @@ func (s *Service) RunCycle(ctx context.Context) (Report, error) {
 
 	log.Info("poll cycle complete",
 		"fetched", report.Fetched, "processed", report.Processed, "already_seen", report.AlreadySeen,
-		"sent", report.Sent, "skipped_by_guard", report.SkippedGuard, "redirected", report.Redirected,
+		"reissued", report.Reissued, "sent", report.Sent, "skipped_by_guard", report.SkippedGuard, "redirected", report.Redirected,
 		"dry_run", report.DryRun, "unclassified", report.Unclassified,
 		"skipped_founder_existing", report.SkippedFounder, "failed", report.Failed)
 	return report, nil
@@ -186,27 +196,47 @@ func (s *Service) ProcessClassified(ctx context.Context, reg domain.Registration
 
 	// Claim first: whoever wins the insert owns the delivery. This is what makes
 	// concurrent duplicates produce exactly one email.
+	version := s.badgeVersion()
 	claimed, err := s.Store.Claim(ctx, reg.ID)
 	if err != nil {
 		return Outcome{}, err
 	}
+	// Already delivered: only a newer badge version justifies another email. The
+	// export covers just the configured registration year, so older seasons are
+	// never reissued.
+	var prev store.Record
+	reissue := false
 	if !claimed {
-		log.Info("registration already processed", "registration_id", reg.ID)
-		return Outcome{RegistrationID: reg.ID, Duplicate: true, PassType: passType}, nil
+		prev, reissue, err = s.Store.ClaimReissue(ctx, reg.ID, version)
+		if err != nil {
+			return Outcome{}, err
+		}
+		if !reissue {
+			log.Info("registration already processed", "registration_id", reg.ID)
+			return Outcome{RegistrationID: reg.ID, Duplicate: true, PassType: passType}, nil
+		}
+		log.Info("reissuing badge for newer version", "registration_id", reg.ID,
+			"from_version", prev.BadgeVersion, "to_version", version)
 	}
 
-	outcome, err := s.build(ctx, reg, passType)
+	outcome, err := s.build(ctx, reg, passType, version)
 	if err != nil {
-		// Nothing was delivered, so release the claim to allow a later retry.
-		if relErr := s.Store.Release(ctx, reg.ID); relErr != nil {
+		// Nothing was delivered. A new registration is released so a later cycle
+		// retries it; a reissue is restored so the earlier delivery stays on record.
+		if reissue {
+			if resErr := s.Store.Restore(ctx, prev); resErr != nil {
+				log.Error("failed to restore record after reissue error", "registration_id", reg.ID, "error", resErr)
+			}
+		} else if relErr := s.Store.Release(ctx, reg.ID); relErr != nil {
 			log.Error("failed to release claim after error", "registration_id", reg.ID, "error", relErr)
 		}
 		return Outcome{}, err
 	}
+	outcome.Reissued = reissue
 	return outcome, nil
 }
 
-func (s *Service) build(ctx context.Context, reg domain.Registration, passType domain.PassType) (Outcome, error) {
+func (s *Service) build(ctx context.Context, reg domain.Registration, passType domain.PassType, version int) (Outcome, error) {
 	loc := s.location()
 
 	// Founder badges never expire, so a founder who re-registers in a later season
@@ -224,6 +254,7 @@ func (s *Service) build(ctx context.Context, reg domain.Registration, passType d
 				PassType:       string(passType),
 				Action:         string(mailer.ActionFounderExisting),
 				ProcessedAt:    time.Now(),
+				BadgeVersion:   version,
 			}); err != nil {
 				return Outcome{}, err
 			}
@@ -296,6 +327,7 @@ func (s *Service) build(ctx context.Context, reg domain.Registration, passType d
 		EmailMode:      string(result.Decision.Mode),
 		Action:         string(result.Decision.Action),
 		ProcessedAt:    time.Now(),
+		BadgeVersion:   version,
 	}); err != nil {
 		return Outcome{}, err
 	}
@@ -315,6 +347,13 @@ func (s *Service) applePassURL(registrationID, token string) string {
 		base = "http://localhost:8080"
 	}
 	return fmt.Sprintf("%s/passes/%s.pkpass?t=%s", base, url.PathEscape(registrationID), url.QueryEscape(token))
+}
+
+func (s *Service) badgeVersion() int {
+	if s.BadgeVersion > 0 {
+		return s.BadgeVersion
+	}
+	return badge.Version
 }
 
 func (s *Service) location() *time.Location {

@@ -31,6 +31,9 @@ type Record struct {
 	EmailMode      string
 	Action         string
 	ProcessedAt    time.Time
+	// BadgeVersion is the badge/email design version the registration was last
+	// delivered with. Rows written before versioning existed read back as 1.
+	BadgeVersion int
 }
 
 // Artifact holds the generated wallet passes for a registration.
@@ -111,6 +114,14 @@ var migrations = []struct {
 			// identifier across seasons is the email address.
 			`CREATE INDEX IF NOT EXISTS idx_processed_email_pass_type
 			   ON processed_registrations(email, pass_type)`,
+		},
+	},
+	{
+		version: 4,
+		stmts: []string{
+			// Every row written before versioning was delivered with the first
+			// badge design, so the column default doubles as the backfill.
+			`ALTER TABLE processed_registrations ADD COLUMN badge_version INTEGER NOT NULL DEFAULT 1`,
 		},
 	},
 }
@@ -196,6 +207,43 @@ func (s *Store) Release(ctx context.Context, registrationID string) error {
 	return nil
 }
 
+// ClaimReissue reserves an already-delivered registration for re-delivery with a
+// newer badge version. It wins only for a finished row (not pending) whose stored
+// version is below version, and flips it to pending so exactly one caller
+// proceeds. The pre-claim record is returned so a failed attempt can Restore it.
+func (s *Store) ClaimReissue(ctx context.Context, registrationID string, version int) (Record, bool, error) {
+	prev, err := s.Get(ctx, registrationID)
+	if errors.Is(err, ErrNotFound) {
+		return Record{}, false, nil
+	}
+	if err != nil {
+		return Record{}, false, err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE processed_registrations SET action = 'pending'
+		  WHERE registration_id = ? AND action <> 'pending' AND badge_version < ?`,
+		registrationID, version,
+	)
+	if err != nil {
+		return Record{}, false, fmt.Errorf("store: claim reissue %s: %w", registrationID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Record{}, false, fmt.Errorf("store: claim reissue %s: %w", registrationID, err)
+	}
+	if n == 0 {
+		return Record{}, false, nil
+	}
+	return prev, true, nil
+}
+
+// Restore writes back a record captured by ClaimReissue, undoing the claim when
+// the re-delivery failed so the registration keeps its last good state and is
+// retried next cycle.
+func (s *Store) Restore(ctx context.Context, r Record) error {
+	return s.MarkProcessed(ctx, r)
+}
+
 // MarkProcessed finalizes a claimed registration with the guard's outcome.
 //
 // Suppressed deliveries (skipped, dry_run) are recorded exactly like sent ones:
@@ -205,12 +253,15 @@ func (s *Store) MarkProcessed(ctx context.Context, r Record) error {
 	if r.ProcessedAt.IsZero() {
 		r.ProcessedAt = time.Now()
 	}
+	if r.BadgeVersion < 1 {
+		r.BadgeVersion = 1
+	}
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE processed_registrations
-		    SET email = ?, pass_type = ?, expires_at = ?, email_mode = ?, action = ?, processed_at = ?
+		    SET email = ?, pass_type = ?, expires_at = ?, email_mode = ?, action = ?, processed_at = ?, badge_version = ?
 		  WHERE registration_id = ?`,
 		r.Email, r.PassType, formatTime(r.ExpiresAt), r.EmailMode, r.Action,
-		r.ProcessedAt.UTC().Format(time.RFC3339), r.RegistrationID,
+		r.ProcessedAt.UTC().Format(time.RFC3339), r.BadgeVersion, r.RegistrationID,
 	)
 	if err != nil {
 		return fmt.Errorf("store: mark processed %s: %w", r.RegistrationID, err)
@@ -233,9 +284,9 @@ func (s *Store) Get(ctx context.Context, registrationID string) (Record, error) 
 		processed string
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT registration_id, email, pass_type, expires_at, email_mode, action, processed_at
+		`SELECT registration_id, email, pass_type, expires_at, email_mode, action, processed_at, badge_version
 		   FROM processed_registrations WHERE registration_id = ?`, registrationID,
-	).Scan(&r.RegistrationID, &r.Email, &r.PassType, &expiresAt, &r.EmailMode, &r.Action, &processed)
+	).Scan(&r.RegistrationID, &r.Email, &r.PassType, &expiresAt, &r.EmailMode, &r.Action, &processed, &r.BadgeVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, fmt.Errorf("store: %s: %w", registrationID, ErrNotFound)
 	}
@@ -338,7 +389,7 @@ type ListFilter struct {
 // This is the admin read model: the registration ID is opaque to a human, so the
 // email address travels with every row.
 func (s *Store) ListProcessed(ctx context.Context, filter ListFilter) ([]Record, error) {
-	query := `SELECT registration_id, email, pass_type, expires_at, email_mode, action, processed_at
+	query := `SELECT registration_id, email, pass_type, expires_at, email_mode, action, processed_at, badge_version
 	            FROM processed_registrations`
 	var args []any
 	if filter.Year != 0 {
@@ -363,7 +414,7 @@ func (s *Store) ListProcessed(ctx context.Context, filter ListFilter) ([]Record,
 			expiresAt string
 			processed string
 		)
-		if err := rows.Scan(&r.RegistrationID, &r.Email, &r.PassType, &expiresAt, &r.EmailMode, &r.Action, &processed); err != nil {
+		if err := rows.Scan(&r.RegistrationID, &r.Email, &r.PassType, &expiresAt, &r.EmailMode, &r.Action, &processed, &r.BadgeVersion); err != nil {
 			return nil, fmt.Errorf("store: list processed: %w", err)
 		}
 		r.ExpiresAt = parseTime(expiresAt)

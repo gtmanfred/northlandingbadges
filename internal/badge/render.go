@@ -23,6 +23,13 @@ import (
 	"github.com/northlanding/badges/internal/domain"
 )
 
+// Version is the current badge/email design version. Bump it whenever a change
+// to the badge, the wallet passes or the badge email should reach registrations
+// that were already mailed: the next poll cycle re-sends every registration in
+// the configured event whose recorded version is lower. Ledger rows that predate
+// versioning count as version 1.
+const Version = 1
+
 // Palette is North Landing's badge colour scheme.
 var (
 	colorBackground = color.RGBA{R: 0x0B, G: 0x3D, B: 0x2E, A: 0xFF}
