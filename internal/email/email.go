@@ -42,6 +42,10 @@ type Data struct {
 	// place of the button. It applies only when GoogleURL is empty, and is set
 	// while the Google Wallet feature flag is off.
 	GoogleWalletTBD bool
+	// GoogleViaApplePass shows an "Add to Google Wallet" button that links to the
+	// Apple .pkpass (AppleURL). It applies only when GoogleURL is empty and a
+	// .pkpass link exists.
+	GoogleViaApplePass bool
 	// Notice is the delivery-guard banner text (redirect mode).
 	Notice string
 	// SubjectPrefix is prepended to the subject (redirect mode).
@@ -80,6 +84,7 @@ type templateData struct {
 	AppleURL       string
 	GoogleURL      string
 	GoogleTBD      bool
+	GoogleViaApple bool
 	Notice         string
 	BadgeCID       string
 	Year           string
@@ -120,6 +125,7 @@ func Render(d Data) (Message, error) {
 		AppleURL:       d.AppleURL,
 		GoogleURL:      d.GoogleURL,
 		GoogleTBD:      d.GoogleWalletTBD && d.GoogleURL == "",
+		GoogleViaApple: d.GoogleViaApplePass && d.GoogleURL == "" && d.AppleURL != "",
 		Notice:         d.Notice,
 		BadgeCID:       BadgeCID,
 		Year:           yearWord(membershipYear(d.Badge.Registration.SeasonYear, expiresYear)),
@@ -192,6 +198,8 @@ func plainText(td templateData) string {
 	switch {
 	case td.GoogleURL != "":
 		fmt.Fprintf(&b, "Save to Google Wallet: %s\n", td.GoogleURL)
+	case td.GoogleViaApple:
+		fmt.Fprintf(&b, "Add to Google Wallet: %s\n", td.AppleURL)
 	case td.GoogleTBD:
 		b.WriteString("Google Wallet: TBD\n")
 	}

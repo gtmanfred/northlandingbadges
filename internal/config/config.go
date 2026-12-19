@@ -117,11 +117,24 @@ func (a AppleConfig) Configured() bool {
 	return a.PassTypeIdentifier != "" && a.TeamIdentifier != "" && a.CertPEM != "" && a.KeyPEM != ""
 }
 
+// GoogleMode is the GOOGLE_WALLET_ENABLED feature flag.
+type GoogleMode string
+
+const (
+	// GoogleModeOn mints a Save-to-Google-Wallet link. Default when unset.
+	GoogleModeOn GoogleMode = "on"
+	// GoogleModeOff mints no link and shows a "TBD" placeholder in emails.
+	GoogleModeOff GoogleMode = "off"
+	// GoogleModeApple mints no Google link; the emailed Google Wallet button
+	// points at the Apple .pkpass, which Google Wallet on Android can import.
+	GoogleModeApple GoogleMode = "apple"
+)
+
 // GoogleConfig holds the Google Wallet issuer and service-account key.
 type GoogleConfig struct {
-	// Enabled is the GOOGLE_WALLET_ENABLED feature flag (default on). When off,
-	// no Save-to-Google-Wallet link is minted or emailed even if credentials exist.
-	Enabled             bool
+	// Mode is the GOOGLE_WALLET_ENABLED flag: on (default), off, or apple. The
+	// zero value behaves as on.
+	Mode                GoogleMode
 	IssuerID            string
 	ClassID             string
 	ServiceAccountEmail string
@@ -133,9 +146,18 @@ func (g GoogleConfig) Configured() bool {
 	return g.IssuerID != "" && g.ClassID != "" && g.ServiceAccountEmail != "" && g.KeyPEM != ""
 }
 
+// Off reports whether the flag is off.
+func (g GoogleConfig) Off() bool { return g.Mode == GoogleModeOff }
+
+// ViaApplePass reports whether Google Wallet is served by the Apple .pkpass
+// instead of a minted Google link. It needs no Google credentials.
+func (g GoogleConfig) ViaApplePass() bool { return g.Mode == GoogleModeApple }
+
 // Active reports whether Save-to-Google-Wallet links should be minted and
-// emailed: the feature flag is on and credentials are present.
-func (g GoogleConfig) Active() bool { return g.Enabled && g.Configured() }
+// emailed: the flag is on and credentials are present.
+func (g GoogleConfig) Active() bool {
+	return (g.Mode == "" || g.Mode == GoogleModeOn) && g.Configured()
+}
 
 // Getenv is the environment lookup, injected so tests need no process state.
 type Getenv func(string) string
@@ -213,17 +235,16 @@ func Load(getenv Getenv) (*Config, error) {
 		cfg.DGS.SeasonYear = year
 	}
 
-	googleEnabled := true
-	if raw := strings.TrimSpace(getenv("GOOGLE_WALLET_ENABLED")); raw != "" {
-		switch strings.ToLower(raw) {
-		case "1", "true", "yes", "on":
-		case "0", "false", "no", "off":
-			googleEnabled = false
-		default:
-			return nil, fmt.Errorf("config: GOOGLE_WALLET_ENABLED %q is not a boolean", raw)
-		}
+	switch raw := strings.ToLower(strings.TrimSpace(getenv("GOOGLE_WALLET_ENABLED"))); raw {
+	case "", "1", "true", "yes", "on":
+		cfg.Google.Mode = GoogleModeOn
+	case "0", "false", "no", "off":
+		cfg.Google.Mode = GoogleModeOff
+	case "apple":
+		cfg.Google.Mode = GoogleModeApple
+	default:
+		return nil, fmt.Errorf("config: GOOGLE_WALLET_ENABLED %q is not on|off|apple", getenv("GOOGLE_WALLET_ENABLED"))
 	}
-	cfg.Google.Enabled = googleEnabled
 
 	loc, err := time.LoadLocation(get("CLUB_TIMEZONE", DefaultTimezone))
 	if err != nil {

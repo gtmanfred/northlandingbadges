@@ -184,7 +184,13 @@ func buildService(cfg *config.Config, db *store.Store, log *slog.Logger) (*poll.
 			return nil, err
 		}
 		svc.Google = issuer
-	} else if !cfg.Google.Enabled {
+	} else if cfg.Google.ViaApplePass() {
+		svc.GoogleViaApplePass = true
+		log.Info("google wallet is in apple mode (GOOGLE_WALLET_ENABLED=apple): the Google Wallet button will deliver the Apple .pkpass")
+		if !cfg.Apple.Configured() {
+			log.Warn("GOOGLE_WALLET_ENABLED=apple but apple wallet is not configured: emails will have no Google Wallet button")
+		}
+	} else if cfg.Google.Off() {
 		svc.GoogleWalletTBD = true
 		log.Info("google wallet is disabled (GOOGLE_WALLET_ENABLED=false): emails will show a Google Wallet TBD placeholder")
 	} else {

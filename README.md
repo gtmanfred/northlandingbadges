@@ -108,7 +108,7 @@ Optional:
 | `DGS_WEBHOOK_SECRET` | poll token | Secret for the webhook endpoint. |
 | `ADMIN_TOKEN` | poll token | Secret for the `/admin` endpoints. Set it to grant ledger read/delete without handing out the scheduler's trigger. |
 | `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID`, `APPLE_CERT_PEM`, `APPLE_KEY_PEM`, `APPLE_WWDR_PEM`, `APPLE_ORG_NAME` | — | Unset means emails ship without a `.pkpass`. |
-| `GOOGLE_WALLET_ENABLED` | `true` | Feature flag. `false`/`0`/`off`/`no` drops the Save-to-Google-Wallet button even when credentials are set. |
+| `GOOGLE_WALLET_ENABLED` | `on` | Feature flag: `on` (also `true`/`1`/`yes`), `off` (also `false`/`0`/`no`), or `apple`. `off` drops the Save-to-Google-Wallet button (emails show a "TBD" placeholder) even when credentials are set. `apple` mints no Google link and points the "Add to Google Wallet" button at the Apple `.pkpass`, which Google Wallet on Android can import; it needs the Apple settings above but no Google credentials. |
 | `GOOGLE_ISSUER_ID`, `GOOGLE_CLASS_ID`, `GOOGLE_SA_EMAIL`, `GOOGLE_SA_KEY_PEM` | — | Unset means no Save-to-Google-Wallet button. |
 
 ### Delivery guard (acceptance testing)
