@@ -502,7 +502,7 @@ func TestSaveJWTShowsNeverForFounderExpiry(t *testing.T) {
 	}
 }
 
-func TestSaveJWTBarcodeLinksToPDGAPage(t *testing.T) {
+func TestSaveJWTBarcodeEncodesRegistrationID(t *testing.T) {
 	t.Parallel()
 	issuer, err := googlepass.NewIssuer(testConfig())
 	if err != nil {
@@ -527,15 +527,15 @@ func TestSaveJWTBarcodeLinksToPDGAPage(t *testing.T) {
 	if bc.Type != "QR_CODE" {
 		t.Errorf("barcode type = %q, want QR_CODE", bc.Type)
 	}
-	if bc.Value != "https://www.pdga.com/player/12345" {
-		t.Errorf("barcode value = %q, want the PDGA player URL", bc.Value)
+	if bc.Value != b.Registration.ID {
+		t.Errorf("barcode value = %q, want the registration ID %q", bc.Value, b.Registration.ID)
 	}
 	if bc.AlternateText != "PDGA #12345" {
-		t.Errorf("alternateText = %q, want \"PDGA #12345\"", bc.AlternateText)
+		t.Errorf("alternateText = %q, want the unchanged PDGA caption", bc.AlternateText)
 	}
 }
 
-func TestSaveJWTOmitsBarcodeWithoutPDGANumber(t *testing.T) {
+func TestSaveJWTHasBarcodeWithoutPDGANumber(t *testing.T) {
 	t.Parallel()
 	issuer, err := googlepass.NewIssuer(testConfig())
 	if err != nil {
@@ -552,16 +552,15 @@ func TestSaveJWTOmitsBarcodeWithoutPDGANumber(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	// Raw keys: a typed struct cannot tell an absent barcode from an empty one.
-	var raw struct {
-		Payload struct {
-			GenericObjects []map[string]json.RawMessage `json:"genericObjects"`
-		} `json:"payload"`
-	}
-	if err := json.Unmarshal(body, &raw); err != nil {
+	var claims parsedClaims
+	if err := json.Unmarshal(body, &claims); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if v, ok := raw.Payload.GenericObjects[0]["barcode"]; ok {
-		t.Errorf("barcode present with no PDGA number: %s", v)
+	bc := claims.Payload.GenericObjects[0].Barcode
+	if bc.Value != b.Registration.ID {
+		t.Errorf("barcode value = %q, want %q even with no PDGA number", bc.Value, b.Registration.ID)
+	}
+	if bc.AlternateText != "" {
+		t.Errorf("alternateText = %q, want empty with no PDGA number", bc.AlternateText)
 	}
 }

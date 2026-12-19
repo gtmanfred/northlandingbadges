@@ -158,17 +158,14 @@ func (s *Signer) passJSON(b domain.Badge, loc *time.Location) ([]byte, error) {
 		terms = "Non-transferable. Valid only through the expiration shown."
 	}
 
-	// The QR is a member convenience pointing at their PDGA page. No number on
-	// file means no barcode, rather than one that resolves to nothing.
-	var barcodes []barcode
-	if b.Registration.HasPDGA() {
-		barcodes = []barcode{{
-			Format:          "PKBarcodeFormatQR",
-			Message:         b.Registration.PDGAURL(),
-			MessageEncoding: "iso-8859-1",
-			AltText:         b.Registration.PDGALabel(),
-		}}
-	}
+	// The QR carries the registration ID, which the gate scanner looks up on
+	// DiscGolfScene. The PDGA caption, when there is one, stays beneath it.
+	barcodes := []barcode{{
+		Format:          "PKBarcodeFormatQR",
+		Message:         b.Registration.ID,
+		MessageEncoding: "iso-8859-1",
+		AltText:         b.Registration.PDGALabel(),
+	}}
 
 	p := pass{
 		FormatVersion:      1,

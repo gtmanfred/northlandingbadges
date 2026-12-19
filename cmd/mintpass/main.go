@@ -28,7 +28,7 @@ func main() {
 	var (
 		name      = flag.String("name", "Test Registrant", "name shown on the pass")
 		email     = flag.String("email", "test@example.com", "registrant email; seeds the serial number")
-		pdga      = flag.String("pdga", "", "PDGA number; empty means no QR code")
+		pdga      = flag.String("pdga", "", "PDGA number; shown as a caption under the QR code (the QR itself encodes the registration ID)")
 		passType  = flag.String("type", "season_membership", "day_pass, season_membership, founder or sponsor")
 		year      = flag.Int("year", 0, "season year; defaults to the current year")
 		slug      = flag.String("slug", "mintpass", "event slug used to derive the serial number")

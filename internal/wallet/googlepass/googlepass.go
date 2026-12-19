@@ -152,16 +152,12 @@ func (i *Issuer) SaveJWT(b domain.Badge, loc *time.Location) (string, error) {
 		validInterval = &timeInterval{End: dateTime{Date: b.ExpiresAt.In(loc).Format(time.RFC3339)}}
 	}
 
-	// The QR is a member convenience pointing at their PDGA page, so a
-	// registrant with no PDGA number gets no barcode at all rather than one
-	// that resolves to nothing.
-	var bc *barcode
-	if b.Registration.HasPDGA() {
-		bc = &barcode{
-			Type:          "QR_CODE",
-			Value:         b.Registration.PDGAURL(),
-			AlternateText: b.Registration.PDGALabel(),
-		}
+	// The QR carries the registration ID, which the gate scanner looks up on
+	// DiscGolfScene. The PDGA caption, when there is one, stays beneath it.
+	bc := &barcode{
+		Type:          "QR_CODE",
+		Value:         b.Registration.ID,
+		AlternateText: b.Registration.PDGALabel(),
 	}
 
 	obj := genericObject{

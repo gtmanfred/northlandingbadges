@@ -416,7 +416,7 @@ func TestQRPanelEncodesTheURL(t *testing.T) {
 	}
 }
 
-func TestRenderDrawsQRWhenPDGAKnown(t *testing.T) {
+func TestRenderDrawsQRForRegistrationID(t *testing.T) {
 	t.Parallel()
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -444,7 +444,7 @@ func TestRenderDrawsQRWhenPDGAKnown(t *testing.T) {
 
 	// The composited QR must match a freshly encoded reference exactly. This
 	// proves placement and compositing; scannability is a manual phone check.
-	want, err := qrPanel(b.Registration.PDGAURL(), qrPanelSize)
+	want, err := qrPanel(b.Registration.ID, qrPanelSize)
 	if err != nil {
 		t.Fatalf("reference qrPanel: %v", err)
 	}
@@ -466,7 +466,7 @@ func TestRenderDrawsQRWhenPDGAKnown(t *testing.T) {
 	}
 }
 
-func TestRenderOmitsQRWithoutPDGA(t *testing.T) {
+func TestRenderDrawsQRWithoutPDGA(t *testing.T) {
 	t.Parallel()
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -490,12 +490,52 @@ func TestRenderOmitsQRWithoutPDGA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	// The whole QR region must be plain background.
-	for y := qrPanelY; y < qrPanelY+qrPanelSize; y += 7 {
-		for x := qrPanelX; x < qrPanelX+qrPanelSize; x += 7 {
-			if got := img.At(x, y); !sameRGB(got, colorBackground) {
-				t.Fatalf("pixel (%d,%d) = %v, want background with no PDGA number", x, y, got)
+	// Every badge carries a QR now, so the region must not be plain background.
+	nonBackground := 0
+	for y := qrPanelY; y < qrPanelY+qrPanelSize; y += 3 {
+		for x := qrPanelX; x < qrPanelX+qrPanelSize; x += 3 {
+			if !sameRGB(img.At(x, y), colorBackground) {
+				nonBackground++
 			}
 		}
+	}
+	if nonBackground == 0 {
+		t.Fatal("QR region is plain background; a badge without a PDGA number must still carry a QR")
+	}
+}
+
+func TestRenderQRIgnoresPDGANumber(t *testing.T) {
+	t.Parallel()
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(pdga string) []byte {
+		b := domain.Badge{
+			Registration: domain.Registration{
+				ID: "abc123def456", Name: "Casey Chains", Email: "casey@example.com",
+				PDGANumber: pdga, PurchasedAt: time.Date(2026, 7, 4, 10, 0, 0, 0, ny),
+			},
+			PassType:  domain.PassTypeSeason,
+			ExpiresAt: time.Date(2026, 12, 31, 23, 59, 59, 0, ny),
+		}
+		data, err := Render(b, ny)
+		if err != nil {
+			t.Fatalf("Render: %v", err)
+		}
+		return data
+	}
+	if !bytes.Equal(mk(""), mk("12345")) {
+		t.Error("the badge artwork changes with the PDGA number; the QR must encode only the registration ID")
+	}
+}
+
+func TestVersionCoversTheRegistrationIDQR(t *testing.T) {
+	t.Parallel()
+	// Version 2 is the first design whose QR encodes the registration ID instead of
+	// a PDGA page. Badges delivered at version 1 carry the old QR and must be
+	// reissued, so the version can never go back below 2.
+	if Version < 2 {
+		t.Fatalf("Version = %d, want >= 2: the QR payload changed and already-mailed badges must be reissued", Version)
 	}
 }

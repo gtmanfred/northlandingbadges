@@ -799,7 +799,8 @@ func TestRunCycleTreatsLegacyRowsAsVersionOne(t *testing.T) {
 		t.Fatalf("MarkProcessed: %v", err)
 	}
 
-	report, err := h.svc.RunCycle(ctx) // BadgeVersion unset: current is badge.Version (1)
+	h.svc.BadgeVersion = 1
+	report, err := h.svc.RunCycle(ctx) // pinned to v1: a legacy row (no version) counts as v1
 	if err != nil || report.AlreadySeen != 1 || report.Reissued != 0 {
 		t.Fatalf("report = %+v, err %v; legacy row at v1 must not be reissued", report, err)
 	}

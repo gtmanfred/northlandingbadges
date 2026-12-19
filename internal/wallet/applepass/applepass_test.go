@@ -395,9 +395,8 @@ func passJSONFor(t *testing.T, b domain.Badge) ([]byte, error) {
 	return signer.PassJSON(b, time.UTC)
 }
 
-func TestPassBarcodeLinksToPDGAPage(t *testing.T) {
+func TestPassBarcodeEncodesRegistrationID(t *testing.T) {
 	t.Parallel()
-	// Build the pass.json for a badge with a PDGA number and assert the barcode.
 	b := testBadge()
 	b.Registration.PDGANumber = "12345"
 
@@ -419,15 +418,18 @@ func TestPassBarcodeLinksToPDGAPage(t *testing.T) {
 	if len(p.Barcodes) != 1 {
 		t.Fatalf("got %d barcodes, want 1", len(p.Barcodes))
 	}
-	if p.Barcodes[0].Message != "https://www.pdga.com/player/12345" {
-		t.Errorf("message = %q, want the PDGA player URL", p.Barcodes[0].Message)
+	if p.Barcodes[0].Format != "PKBarcodeFormatQR" {
+		t.Errorf("format = %q", p.Barcodes[0].Format)
+	}
+	if p.Barcodes[0].Message != b.Registration.ID {
+		t.Errorf("message = %q, want the registration ID %q", p.Barcodes[0].Message, b.Registration.ID)
 	}
 	if p.Barcodes[0].AltText != "PDGA #12345" {
-		t.Errorf("altText = %q, want \"PDGA #12345\"", p.Barcodes[0].AltText)
+		t.Errorf("altText = %q, want the unchanged PDGA caption", p.Barcodes[0].AltText)
 	}
 }
 
-func TestPassOmitsBarcodeWithoutPDGANumber(t *testing.T) {
+func TestPassHasBarcodeWithoutPDGANumber(t *testing.T) {
 	t.Parallel()
 	b := testBadge()
 	b.Registration.PDGANumber = ""
@@ -437,13 +439,22 @@ func TestPassOmitsBarcodeWithoutPDGANumber(t *testing.T) {
 		t.Fatalf("pass json: %v", err)
 	}
 	var p struct {
-		Barcodes []json.RawMessage `json:"barcodes"`
+		Barcodes []struct {
+			Message string `json:"message"`
+			AltText string `json:"altText"`
+		} `json:"barcodes"`
 	}
 	if err := json.Unmarshal(data, &p); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(p.Barcodes) != 0 {
-		t.Errorf("got %d barcodes with no PDGA number, want none", len(p.Barcodes))
+	if len(p.Barcodes) != 1 {
+		t.Fatalf("got %d barcodes, want 1 even with no PDGA number", len(p.Barcodes))
+	}
+	if p.Barcodes[0].Message != b.Registration.ID {
+		t.Errorf("message = %q, want %q", p.Barcodes[0].Message, b.Registration.ID)
+	}
+	if p.Barcodes[0].AltText != "" {
+		t.Errorf("altText = %q, want empty with no PDGA number", p.Barcodes[0].AltText)
 	}
 }
 

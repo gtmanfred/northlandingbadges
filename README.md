@@ -67,6 +67,7 @@ configured event (`DGS_EVENT_SLUG`) whose recorded version is lower, and reports
 them as `reissued`. Earlier seasons are never fetched, so they are left alone. A
 failed re-send restores the prior ledger row and retries next cycle. Reissues obey
 `EMAIL_MODE` like any other send. The admin listing shows each row's `badge_version`.
+Version 2 changed the QR code from the registrant's PDGA page to their registration ID, which the gate scanner looks up (`GET /api/verify/{id}`).
 
 ## HTTP surface
 

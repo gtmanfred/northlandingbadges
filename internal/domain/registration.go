@@ -88,29 +88,10 @@ func (r Registration) Validate() error {
 	return nil
 }
 
-// pdgaPlayerBaseURL is the public PDGA player-page prefix.
-const pdgaPlayerBaseURL = "https://www.pdga.com/player/"
-
-// HasPDGA reports whether a PDGA number is on file. Badges carry a QR code only
-// when one is: a QR that resolves to nothing is worse than no QR.
-func (r Registration) HasPDGA() bool {
-	return strings.TrimSpace(r.PDGANumber) != ""
-}
-
-// PDGAURL is the registrant's public PDGA player page, or "" when no number is
-// on file. Every surface that renders a QR asks here rather than building the
-// URL itself.
-func (r Registration) PDGAURL() string {
-	n := strings.TrimSpace(r.PDGANumber)
-	if n == "" {
-		return ""
-	}
-	return pdgaPlayerBaseURL + n
-}
-
-// PDGALabel is the human-readable badge/QR caption for the registrant's PDGA
-// number, or "" when none is on file. Both wallet renderers show this beneath
-// the QR code, so it lives here rather than being rebuilt in each of them.
+// PDGALabel is the human-readable caption for the registrant's PDGA number, or ""
+// when none is on file. Both wallet renderers show it beneath the QR code, which
+// itself encodes only the registration ID, so it lives here rather than being
+// rebuilt in each of them.
 func (r Registration) PDGALabel() string {
 	n := strings.TrimSpace(r.PDGANumber)
 	if n == "" {

@@ -28,7 +28,7 @@ import (
 // that were already mailed: the next poll cycle re-sends every registration in
 // the configured event whose recorded version is lower. Ledger rows that predate
 // versioning count as version 1.
-const Version = 1
+const Version = 2
 
 // Palette is North Landing's badge colour scheme.
 var (
@@ -79,7 +79,7 @@ const (
 )
 
 // QR panel geometry on the badge. It sits directly below the logo panel and
-// shares its right margin. Only drawn when the registrant has a PDGA number.
+// shares its right margin. Always drawn: it encodes the registration ID.
 const (
 	qrPanelSize = 200
 	qrPanelX    = 740
@@ -140,15 +140,13 @@ func Render(b domain.Badge, loc *time.Location) ([]byte, error) {
 	}
 	draw.Draw(img, image.Rect(logoPanelX, logoPanelY, logoPanelX+logoPanelSize, logoPanelY+logoPanelSize), panel, image.Point{}, draw.Over)
 
-	// The QR points at the registrant's PDGA page, so there is nothing to draw
-	// when no number is on file.
-	if b.Registration.HasPDGA() {
-		qr, err := qrPanel(b.Registration.PDGAURL(), qrPanelSize)
-		if err != nil {
-			return nil, err
-		}
-		draw.Draw(img, image.Rect(qrPanelX, qrPanelY, qrPanelX+qrPanelSize, qrPanelY+qrPanelSize), qr, image.Point{}, draw.Over)
+	// The QR carries the registration ID, which the gate scanner looks up on
+	// DiscGolfScene, so every badge has one.
+	qr, err := qrPanel(b.Registration.ID, qrPanelSize)
+	if err != nil {
+		return nil, err
 	}
+	draw.Draw(img, image.Rect(qrPanelX, qrPanelY, qrPanelX+qrPanelSize, qrPanelY+qrPanelSize), qr, image.Point{}, draw.Over)
 
 	return encodePNG(img, "png")
 }

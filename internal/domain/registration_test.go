@@ -144,33 +144,6 @@ func TestRegistrationSeasonYearIsCarried(t *testing.T) {
 	}
 }
 
-func TestPDGAHelpers(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name    string
-		number  string
-		hasPDGA bool
-		url     string
-	}{
-		{"a number on file", "12345", true, "https://www.pdga.com/player/12345"},
-		{"no number", "", false, ""},
-		{"whitespace only", "   ", false, ""},
-		{"surrounding whitespace is trimmed", " 987 ", true, "https://www.pdga.com/player/987"},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			r := domain.Registration{PDGANumber: tc.number}
-			if got := r.HasPDGA(); got != tc.hasPDGA {
-				t.Errorf("HasPDGA() = %v, want %v", got, tc.hasPDGA)
-			}
-			if got := r.PDGAURL(); got != tc.url {
-				t.Errorf("PDGAURL() = %q, want %q", got, tc.url)
-			}
-		})
-	}
-}
-
 func TestPDGALabel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
