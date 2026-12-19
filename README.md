@@ -245,7 +245,11 @@ One-time setup (needs your GitHub and Fly access):
    string), `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DGS_EVENT_SLUG`, `DGS_SEASON_YEAR`,
    `DGS_EMAIL`, `DGS_PASSWORD`. Use the same SMTP and DiscGolfScene values as production.
    Values cannot contain spaces (the action splits secrets on whitespace), so write the
-   Gmail app password without the spaces Google shows.
+   Gmail app password without the spaces Google shows. A multi-address
+   `REVIEW_EMAIL_ALLOWLIST` is comma separated with no spaces. A secret that is not set
+   silently becomes empty, and allowlist mode then refuses to start.
+3. Protect the `review` environment (required reviewers or a deployment branch policy):
+   code from the PR branch runs with these secrets.
 
 Use it:
 
@@ -257,7 +261,9 @@ curl -s -H "Authorization: Bearer $REVIEW_POLL_TOKEN" https://$APP.fly.dev/admin
 ```
 
 You only receive mail if the event has a registration with your own email address.
-Point the Android scanner at it with `./gradlew assembleDebug -PapiBaseUrl=...`, or, with the release-style build, switch the running app to the PR in developer mode (tap the top right corner seven times, enter the PR number).
+Point the Android scanner at it with `./gradlew assembleDebug -PapiBaseUrl=...`, or,
+with the release-style build, switch the running app to the PR in developer mode (tap
+the top right corner seven times, enter the PR number).
 Every push redeploys the PR's code to the same app and keeps its ledger. To rehearse a
 badge version bump you need a ledger at the old version first: before the first poll,
 deploy `main` to the app by hand (copy `fly.review.toml` into a `main` checkout, then

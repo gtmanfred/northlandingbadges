@@ -25,17 +25,28 @@ func firstMatch(t *testing.T, name, text, pattern string) string {
 	return m[1]
 }
 
+var commentLine = regexp.MustCompile(`(?m)^\s*#.*$`)
+
+func stripComments(s string) string { return commentLine.ReplaceAllString(s, "") }
+
 // A review app reads real DiscGolfScene data and uses real SMTP credentials, so
 // its config and workflow must make it structurally unable to mail members, to
-// deploy over production, or to receive secrets from a fork.
+// deploy over production, or to receive secrets from a fork. Comments are stripped
+// first so a comment can never satisfy (or trip) a check.
 func TestReviewAppCannotGoLiveOrTouchProduction(t *testing.T) {
 	t.Parallel()
 	prod := readRepoFile(t, "fly.toml")
-	review := readRepoFile(t, "fly.review.toml")
-	wf := readRepoFile(t, ".github/workflows/review-app.yml")
+	review := stripComments(readRepoFile(t, "fly.review.toml"))
+	wf := stripComments(readRepoFile(t, ".github/workflows/review-app.yml"))
 
 	if !regexp.MustCompile(`(?m)^\s*EMAIL_MODE\s*=\s*"allowlist"\s*$`).MatchString(review) {
 		t.Error(`fly.review.toml must pin EMAIL_MODE = "allowlist" in [env]`)
+	}
+	if n := len(regexp.MustCompile(`(?m)^\s*EMAIL_MODE\s*=`).FindAllString(review, -1)); n != 1 {
+		t.Errorf("fly.review.toml must assign EMAIL_MODE exactly once, found %d", n)
+	}
+	if regexp.MustCompile(`(?m)^\s*EMAIL_MODE\s*=`).MatchString(wf) || strings.Contains(wf, "EMAIL_MODE") {
+		t.Error("workflow must not set or pass EMAIL_MODE: it is pinned in fly.review.toml and must not be overridable by a secret")
 	}
 	if regexp.MustCompile(`(?m)^\s*app\s*=`).MatchString(review) {
 		t.Error("fly.review.toml must not set app: a deploy without --app would then target it, and the name must come from the workflow")
@@ -52,16 +63,16 @@ func TestReviewAppCannotGoLiveOrTouchProduction(t *testing.T) {
 	if !regexp.MustCompile(`BASE_URL=https://` + appName + `\.fly\.dev`).MatchString(wf) {
 		t.Error("workflow BASE_URL must point at the PR's own app, or wallet links in review emails would hit another app")
 	}
-	if !strings.Contains(wf, "EMAIL_ALLOWLIST=${{ secrets.REVIEW_EMAIL_ALLOWLIST }}") {
+	if !regexp.MustCompile(`(?m)^\s*EMAIL_ALLOWLIST=\$\{\{ secrets\.REVIEW_EMAIL_ALLOWLIST \}\}\s*$`).MatchString(wf) {
 		t.Error("workflow must pass EMAIL_ALLOWLIST from REVIEW_EMAIL_ALLOWLIST (allowlist mode refuses to start without it)")
 	}
-	if !strings.Contains(wf, "config: fly.review.toml") {
+	if !regexp.MustCompile(`(?m)^\s*config:\s*fly\.review\.toml\s*$`).MatchString(wf) {
 		t.Error("workflow must deploy with fly.review.toml, not fly.toml")
 	}
 	if strings.Contains(wf, "pull_request_target") {
 		t.Error("workflow must use pull_request, not pull_request_target: the latter runs untrusted PR code with secrets")
 	}
-	if !strings.Contains(wf, "github.event.pull_request.head.repo.full_name == github.repository") {
-		t.Error("workflow must skip fork PRs, which must never receive the Fly token or DiscGolfScene credentials")
+	if !regexp.MustCompile(`(?m)^    if: github\.event\.pull_request\.head\.repo\.full_name == github\.repository\s*$`).MatchString(wf) {
+		t.Error("the job (not a step) must skip fork PRs, which must never receive the Fly token or DiscGolfScene credentials")
 	}
 }

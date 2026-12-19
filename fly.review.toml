@@ -25,9 +25,10 @@ primary_region = "ord"
   SMTP_ADDR = "securesmtp.siteprotect.com:587"
   EMAIL_FROM_NAME = "North Landing Community (review)"
   EMAIL_MODE = "allowlist"
-  # Review apps skip the Apple pass (its multi-line PEM secrets cannot go through
-  # the action's whitespace-separated secrets input), and Google needs its own keys.
-  GOOGLE_WALLET_ENABLED = "apple"
+  # Review apps have no Apple pass (its multi-line PEM secrets cannot go through
+  # the action's whitespace-separated secrets input) and no Google keys, so emails
+  # show the "TBD" wallet placeholder instead of a button that cannot work.
+  GOOGLE_WALLET_ENABLED = "off"
   # Short, so a registration cancelled on DiscGolfScene shows red within a minute.
   ROSTER_TTL = "60s"
 
