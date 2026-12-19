@@ -248,6 +248,7 @@ type ProcessedRegistration struct {
 	EmailMode      string `json:"email_mode"`
 	Action         string `json:"action"`
 	ProcessedAt    string `json:"processed_at"`
+	BadgeVersion   int    `json:"badge_version"`
 }
 
 // ProcessedListResponse is the GET /admin/processed body.
@@ -303,6 +304,7 @@ func (s *Server) handleAdminListProcessed(w http.ResponseWriter, r *http.Request
 			EmailMode:      rec.EmailMode,
 			Action:         rec.Action,
 			ProcessedAt:    formatTime(rec.ProcessedAt),
+			BadgeVersion:   rec.BadgeVersion,
 		})
 	}
 	writeJSON(w, http.StatusOK, resp)

@@ -23,10 +23,10 @@ import (
 	"github.com/northlanding/badges/internal/domain"
 )
 
-//go:embed templates/badge.html
+//go:embed templates/badge.html templates/badge_updated.html
 var templatesFS embed.FS
 
-var htmlTemplate = template.Must(template.ParseFS(templatesFS, "templates/badge.html"))
+var htmlTemplate = template.Must(template.ParseFS(templatesFS, "templates/*.html"))
 
 // BadgeCID is the Content-ID under which the badge PNG is inlined.
 const BadgeCID = "badge.png"
@@ -54,6 +54,10 @@ type Data struct {
 	BadgePNG []byte
 	// PKPass is attached when Apple Wallet is configured.
 	PKPass []byte
+	// BadgeUpdated selects the short "your badge has been updated" email sent when
+	// a registration is reissued after a badge version bump. It carries the new
+	// badge and wallet links but not the welcome copy, rules or waiver.
+	BadgeUpdated bool
 	// Location is the club timezone used to print the expiration.
 	Location *time.Location
 }
@@ -136,8 +140,15 @@ func Render(d Data) (Message, error) {
 		BathroomCode:   BathroomCode,
 	}
 
+	templateName := "badge.html"
+	if d.BadgeUpdated {
+		templateName = "badge_updated.html"
+		td.Subject = fmt.Sprintf("%sYour North Landing Community %s badge has been updated", d.SubjectPrefix, d.Badge.PassType.Label())
+		subject = td.Subject
+	}
+
 	var buf bytes.Buffer
-	if err := htmlTemplate.ExecuteTemplate(&buf, "badge.html", td); err != nil {
+	if err := htmlTemplate.ExecuteTemplate(&buf, templateName, td); err != nil {
 		return Message{}, fmt.Errorf("email: render html: %w", err)
 	}
 
@@ -145,6 +156,9 @@ func Render(d Data) (Message, error) {
 		Subject: subject,
 		HTML:    buf.String(),
 		Text:    plainText(td),
+	}
+	if d.BadgeUpdated {
+		msg.Text = updatedPlainText(td)
 	}
 	if len(d.BadgePNG) > 0 {
 		msg.Inline = append(msg.Inline, Part{
@@ -161,12 +175,38 @@ func Render(d Data) (Message, error) {
 			Data:        d.PKPass,
 		})
 	}
-	msg.Attachments = append(msg.Attachments, Part{
-		Filename:    WaiverFilename,
-		ContentType: "application/pdf",
-		Data:        waiverPDF,
-	})
+	if !d.BadgeUpdated {
+		msg.Attachments = append(msg.Attachments, Part{
+			Filename:    WaiverFilename,
+			ContentType: "application/pdf",
+			Data:        waiverPDF,
+		})
+	}
 	return msg, nil
+}
+
+// updatedPlainText is the text body of the badge-updated email.
+func updatedPlainText(td templateData) string {
+	var b strings.Builder
+	if td.Notice != "" {
+		fmt.Fprintf(&b, "%s\n\n", td.Notice)
+	}
+	fmt.Fprintf(&b, "NORTH LANDING COMMUNITY\n\nHi %s,\n\n", td.GuestName)
+	b.WriteString("Your North Landing virtual membership badge has been updated.\n\n")
+	b.WriteString("If you saved an earlier version of your badge, please delete it and save the new one below.\n")
+	if td.AppleURL != "" {
+		fmt.Fprintf(&b, "\nAdd to Apple Wallet: %s\n", td.AppleURL)
+	}
+	switch {
+	case td.GoogleURL != "":
+		fmt.Fprintf(&b, "Save to Google Wallet: %s\n", td.GoogleURL)
+	case td.GoogleViaApple:
+		fmt.Fprintf(&b, "Add to Google Wallet: %s\n", td.AppleURL)
+	case td.GoogleTBD:
+		b.WriteString("Google Wallet: TBD\n")
+	}
+	fmt.Fprintf(&b, "\nNorth Landing Homeowners Association\nEmail: %s\n", td.ContactEmail)
+	return b.String()
 }
 
 func plainText(td templateData) string {

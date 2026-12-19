@@ -709,3 +709,128 @@ func TestRunCycleCountsUnknownDivisionAsUnclassified(t *testing.T) {
 		t.Errorf("report.Processed = %d, want 1 (the good candidate must still go through)", report.Processed)
 	}
 }
+
+// seasonCandidate is a 2026 season registration, i.e. one the current
+// registration year's export would return.
+func seasonCandidate(id, email string, ny *time.Location) domain.Candidate {
+	return domain.Candidate{
+		Registration: domain.Registration{
+			ID: id, Name: "Robin Rollaway", Email: email,
+			RawPassType: "2026 Season Membership", SeasonYear: 2026,
+			PurchasedAt: time.Date(2026, 4, 1, 8, 0, 0, 0, ny),
+		},
+		PassType: domain.PassTypeSeason,
+	}
+}
+
+func TestRunCycleRecordsBadgeVersion(t *testing.T) {
+	t.Parallel()
+	ny := clubTZ(t)
+	h := newHarness(t, config.ModeLive, nil, "", []domain.Candidate{seasonCandidate("DGS-1", "robin@example.com", ny)}, nil)
+	h.svc.BadgeVersion = 3
+
+	if _, err := h.svc.RunCycle(context.Background()); err != nil {
+		t.Fatalf("RunCycle: %v", err)
+	}
+	rec, err := h.store.Get(context.Background(), "DGS-1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if rec.BadgeVersion != 3 {
+		t.Errorf("BadgeVersion = %d, want 3", rec.BadgeVersion)
+	}
+}
+
+func TestRunCycleReissuesWhenBadgeVersionAdvances(t *testing.T) {
+	t.Parallel()
+	ny := clubTZ(t)
+	h := newHarness(t, config.ModeLive, nil, "", []domain.Candidate{seasonCandidate("DGS-1", "robin@example.com", ny)}, nil)
+	h.svc.BadgeVersion = 1
+	if _, err := h.svc.RunCycle(context.Background()); err != nil {
+		t.Fatalf("v1 cycle: %v", err)
+	}
+
+	// Same version again: nothing to do.
+	report, err := h.svc.RunCycle(context.Background())
+	if err != nil || report.AlreadySeen != 1 || report.Reissued != 0 {
+		t.Fatalf("same-version report = %+v, err %v; want already seen", report, err)
+	}
+
+	h.svc.BadgeVersion = 2
+	report, err = h.svc.RunCycle(context.Background())
+	if err != nil {
+		t.Fatalf("v2 cycle: %v", err)
+	}
+	if report.Reissued != 1 || report.Sent != 1 || report.AlreadySeen != 0 {
+		t.Fatalf("v2 report = %+v, want 1 reissued and sent", report)
+	}
+	if h.transport.count() != 2 {
+		t.Fatalf("sent %d emails, want original plus reissue", h.transport.count())
+	}
+	first, second := decodeQP(string(h.transport.raw[0])), decodeQP(string(h.transport.raw[1]))
+	if strings.Contains(first, "has been updated") {
+		t.Error("original email claims the badge was updated")
+	}
+	if !strings.Contains(second, "has been updated") {
+		t.Error("reissue email is not the badge-updated template")
+	}
+	rec, _ := h.store.Get(context.Background(), "DGS-1")
+	if rec.BadgeVersion != 2 || rec.Action != "sent" {
+		t.Errorf("record = %+v, want version 2 sent", rec)
+	}
+
+	// The reissue is itself deduped.
+	report, err = h.svc.RunCycle(context.Background())
+	if err != nil || report.AlreadySeen != 1 || h.transport.count() != 2 {
+		t.Fatalf("after reissue report = %+v, err %v, sent %d; want no further mail", report, err, h.transport.count())
+	}
+}
+
+func TestRunCycleTreatsLegacyRowsAsVersionOne(t *testing.T) {
+	t.Parallel()
+	ny := clubTZ(t)
+	h := newHarness(t, config.ModeLive, nil, "", []domain.Candidate{seasonCandidate("DGS-1", "robin@example.com", ny)}, nil)
+	// A row written before versioning existed carries no version.
+	ctx := context.Background()
+	if _, err := h.store.Claim(ctx, "DGS-1"); err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if err := h.store.MarkProcessed(ctx, store.Record{RegistrationID: "DGS-1", Email: "robin@example.com", Action: "sent"}); err != nil {
+		t.Fatalf("MarkProcessed: %v", err)
+	}
+
+	report, err := h.svc.RunCycle(ctx) // BadgeVersion unset: current is badge.Version (1)
+	if err != nil || report.AlreadySeen != 1 || report.Reissued != 0 {
+		t.Fatalf("report = %+v, err %v; legacy row at v1 must not be reissued", report, err)
+	}
+}
+
+func TestRunCycleKeepsPriorRecordWhenReissueFails(t *testing.T) {
+	t.Parallel()
+	ny := clubTZ(t)
+	h := newHarness(t, config.ModeLive, nil, "", []domain.Candidate{seasonCandidate("DGS-1", "robin@example.com", ny)}, nil)
+	h.svc.BadgeVersion = 1
+	if _, err := h.svc.RunCycle(context.Background()); err != nil {
+		t.Fatalf("v1 cycle: %v", err)
+	}
+
+	h.svc.BadgeVersion = 2
+	h.transport.err = errors.New("smtp down")
+	report, err := h.svc.RunCycle(context.Background())
+	if err != nil || report.Failed != 1 {
+		t.Fatalf("report = %+v, err %v; want 1 failure", report, err)
+	}
+	rec, err := h.store.Get(context.Background(), "DGS-1")
+	if err != nil {
+		t.Fatalf("failed reissue dropped the ledger row: %v", err)
+	}
+	if rec.BadgeVersion != 1 || rec.Action != "sent" {
+		t.Errorf("record = %+v, want the v1 record restored", rec)
+	}
+
+	h.transport.err = nil
+	report, err = h.svc.RunCycle(context.Background())
+	if err != nil || report.Reissued != 1 {
+		t.Fatalf("retry report = %+v, err %v; want reissue to succeed", report, err)
+	}
+}

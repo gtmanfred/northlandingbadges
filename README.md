@@ -57,6 +57,17 @@ Calendar arithmetic runs in `CLUB_TIMEZONE` (default `America/New_York`), so a
 Dec 31 day pass rolls into the next year, leap days are handled, and DST
 transitions do not shift the wall clock.
 
+### Badge versions
+
+`badge.Version` (`internal/badge/render.go`) is the badge/email design version. Each
+ledger row records the version it was delivered with; rows from before versioning
+read as version 1. To push a badge change to people who already have one, bump the
+constant and deploy: the next poll cycle re-sends every registration in the
+configured event (`DGS_EVENT_SLUG`) whose recorded version is lower, and reports
+them as `reissued`. Earlier seasons are never fetched, so they are left alone. A
+failed re-send restores the prior ledger row and retries next cycle. Reissues obey
+`EMAIL_MODE` like any other send. The admin listing shows each row's `badge_version`.
+
 ## HTTP surface
 
 | Route | Auth | Purpose |

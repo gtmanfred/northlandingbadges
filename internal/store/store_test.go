@@ -478,3 +478,108 @@ func ids(rs []store.Record) []string {
 	}
 	return out
 }
+
+func TestMarkProcessedStoresBadgeVersion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	seed(t, s, store.Record{RegistrationID: "v2", Email: "a@example.com", Action: "sent", BadgeVersion: 2})
+
+	got, err := s.Get(ctx, "v2")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.BadgeVersion != 2 {
+		t.Errorf("BadgeVersion = %d, want 2", got.BadgeVersion)
+	}
+}
+
+func TestUnversionedRecordDefaultsToVersionOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	seed(t, s, store.Record{RegistrationID: "legacy", Email: "a@example.com", Action: "sent"})
+
+	got, err := s.Get(ctx, "legacy")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.BadgeVersion != 1 {
+		t.Errorf("BadgeVersion = %d, want default 1", got.BadgeVersion)
+	}
+	listed, err := s.ListProcessed(ctx, store.ListFilter{})
+	if err != nil || len(listed) != 1 || listed[0].BadgeVersion != 1 {
+		t.Errorf("ListProcessed = %+v, err %v; want one row at version 1", listed, err)
+	}
+}
+
+func TestClaimReissueOnlyForOlderFinishedRows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	seed(t, s, store.Record{RegistrationID: "old", Email: "a@example.com", Action: "sent", BadgeVersion: 1})
+	seed(t, s, store.Record{RegistrationID: "current", Email: "b@example.com", Action: "sent", BadgeVersion: 2})
+	if _, err := s.Claim(ctx, "inflight"); err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+
+	prev, ok, err := s.ClaimReissue(ctx, "old", 2)
+	if err != nil || !ok {
+		t.Fatalf("ClaimReissue(old) = %v, %v; want claimed", ok, err)
+	}
+	if prev.BadgeVersion != 1 || prev.Action != "sent" || prev.Email != "a@example.com" {
+		t.Errorf("prev = %+v, want the pre-claim record", prev)
+	}
+	if _, again, _ := s.ClaimReissue(ctx, "old", 2); again {
+		t.Error("second ClaimReissue won; the row is already pending")
+	}
+	for _, id := range []string{"current", "inflight", "missing"} {
+		if _, ok, err := s.ClaimReissue(ctx, id, 2); err != nil || ok {
+			t.Errorf("ClaimReissue(%s) = %v, %v; want not claimed", id, ok, err)
+		}
+	}
+}
+
+func TestRestoreUndoesReissueClaim(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	seed(t, s, store.Record{RegistrationID: "old", Email: "a@example.com", PassType: "season_membership", Action: "sent", BadgeVersion: 1})
+
+	prev, ok, err := s.ClaimReissue(ctx, "old", 2)
+	if err != nil || !ok {
+		t.Fatalf("ClaimReissue: %v, %v", ok, err)
+	}
+	if err := s.Restore(ctx, prev); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	got, err := s.Get(ctx, "old")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Action != "sent" || got.BadgeVersion != 1 || got.PassType != "season_membership" {
+		t.Errorf("after Restore = %+v, want the original record", got)
+	}
+	if _, ok, _ := s.ClaimReissue(ctx, "old", 2); !ok {
+		t.Error("restored row cannot be re-claimed for the next attempt")
+	}
+}
+
+func TestExistingLedgerRowsMigrateToVersionOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, path := openTemp(t)
+	seed(t, s, store.Record{RegistrationID: "pre", Email: "a@example.com", Action: "sent"})
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	reopened, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	got, err := reopened.Get(ctx, "pre")
+	if err != nil || got.BadgeVersion != 1 {
+		t.Errorf("Get = %+v, %v; want version 1", got, err)
+	}
+}
