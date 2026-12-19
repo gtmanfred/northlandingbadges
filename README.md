@@ -98,7 +98,7 @@ Optional:
 | `DB_PATH` | `/data/badges.db` | On the Fly volume. |
 | `BASE_URL` | `http://localhost:8080` | Origin used to build the Apple Wallet download link. |
 | `CLUB_TIMEZONE` | `America/New_York` | Drives every expiration wall clock. |
-| `SMTP_ADDR` | `smtp.gmail.com:587` | |
+| `SMTP_ADDR` | `smtp.gmail.com:587` | Production uses `securesmtp.siteprotect.com:587` (STARTTLS); the host must match the server certificate, which is issued to that name. |
 | `EMAIL_FROM_NAME` | `North Landing Community` | |
 | `EMAIL_REPLY_TO` | `membership@northlanding.net` | Reply-To on badge emails. The sender is `GMAIL_USER` (set to `noreply@northlanding.net`), so replies are redirected here. |
 | `DGS_EVENT_SLUG` | — | Membership event slug, e.g. `North_Landing_Disc_Golf_Membership_2026_Season`. Update yearly. Unset means webhook-only; poll cycles become no-ops. |
