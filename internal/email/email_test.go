@@ -517,6 +517,45 @@ func TestRenderGoogleLinkBeatsTBDPlaceholder(t *testing.T) {
 	}
 }
 
+func TestRenderGoogleViaApplePass(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.GoogleURL = ""
+	d.AppleURL = "https://badges.example/passes/DGS-1.pkpass?t=tok"
+	d.GoogleViaApplePass = true
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !strings.Contains(msg.HTML, "Add to Google Wallet") {
+		t.Error("HTML missing Add to Google Wallet button")
+	}
+	if strings.Count(msg.HTML, `href="`+d.AppleURL+`"`) != 2 {
+		t.Error("both wallet buttons should link to the .pkpass")
+	}
+	if strings.Contains(msg.HTML, "TBD") || strings.Contains(msg.HTML, "pay.google.com") {
+		t.Error("apple mode must not show TBD or a Google save link")
+	}
+	if !strings.Contains(msg.Text, "Add to Google Wallet: "+d.AppleURL) {
+		t.Errorf("text body missing Google Wallet line:\n%s", msg.Text)
+	}
+}
+
+func TestRenderGoogleViaApplePassNeedsApplePass(t *testing.T) {
+	t.Parallel()
+	d := testData()
+	d.GoogleURL = ""
+	d.AppleURL = ""
+	d.GoogleViaApplePass = true
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if strings.Contains(msg.HTML, "Add to Google Wallet") || strings.Contains(msg.Text, "Add to Google Wallet") {
+		t.Error("no .pkpass means no Google Wallet button")
+	}
+}
+
 func TestRenderNoTBDByDefault(t *testing.T) {
 	t.Parallel()
 	d := testData()

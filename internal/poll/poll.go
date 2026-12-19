@@ -52,7 +52,10 @@ type Service struct {
 	// GoogleWalletTBD makes emails show a "TBD" Google Wallet placeholder. Set
 	// while the GOOGLE_WALLET_ENABLED flag is off.
 	GoogleWalletTBD bool
-	Location        *time.Location
+	// GoogleViaApplePass makes emails offer the Apple .pkpass under an "Add to
+	// Google Wallet" button. Set when GOOGLE_WALLET_ENABLED=apple.
+	GoogleViaApplePass bool
+	Location           *time.Location
 	// BaseURL is the public origin used to build the Apple Wallet download link.
 	BaseURL string
 	Log     *slog.Logger
@@ -248,7 +251,7 @@ func (s *Service) build(ctx context.Context, reg domain.Registration, passType d
 		return Outcome{}, err
 	}
 
-	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc, GoogleWalletTBD: s.GoogleWalletTBD}
+	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc, GoogleWalletTBD: s.GoogleWalletTBD, GoogleViaApplePass: s.GoogleViaApplePass}
 
 	var pkpass []byte
 	if s.Apple != nil {
