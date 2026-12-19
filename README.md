@@ -329,6 +329,22 @@ first and merge last.
    emails. Delete the old ord volume once a few days of polls look right:
    `fly volumes destroy <old-volume-id>`
 
+## Android scanner
+
+The `android/` directory holds the gate phone app. It scans the QR code on a badge (the 12 character registration ID), asks `GET /api/verify/{id}` whether the badge is valid, and fills the screen: green with the attendee's name for a valid badge, red for an invalid one, and grey when the server cannot be reached or gives an unreadable answer. A grey screen is never a pass.
+
+`API_BASE_URL` defaults to `https://northlandingbadges.fly.dev` and can be overridden at build time with `./gradlew assembleDebug -PapiBaseUrl=...`.
+
+```bash
+cd android && ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk   # sideload
+```
+
+### Developer mode
+
+Tap the top right corner of the screen seven times to open a dialog that points the app at a pull request's review app (`https://northlandingbadges-pr-<n>.fly.dev`) or back at production. The choice is remembered, and an orange `DEV SERVER: PR n` banner stays on screen until production is selected again. Only a PR number is accepted, never a host.
+
 ## Layout
 
 ```
