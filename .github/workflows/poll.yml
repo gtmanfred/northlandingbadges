@@ -4,17 +4,15 @@ name: poll
 # cron daemon in the container and the machine may be stopped, so the request both
 # wakes it and drives the cycle.
 #
-# Known limits, accepted at hourly granularity: GitHub's scheduled runs are
+# Known limits, accepted at six-hour granularity: GitHub's scheduled runs are
 # best-effort and can be delayed by several minutes, and schedules are disabled
 # automatically after 60 days of repository inactivity.
 #
-# DISABLED until the app is actually deployed: the hourly schedule is commented
-# out so it does not fail every hour against a non-existent host. Re-enable by
-# uncommenting the schedule block below. Manual runs still work via
-# workflow_dispatch.
+# Runs every six hours (00:00, 06:00, 12:00, 18:00 UTC). Manual runs are still
+# available via workflow_dispatch for an immediate cycle.
 on:
-  # schedule:
-  #   - cron: "0 * * * *" # hourly, UTC
+  schedule:
+    - cron: "0 */6 * * *" # every 6 hours, UTC
   workflow_dispatch:
 
 permissions:
