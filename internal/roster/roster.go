@@ -138,21 +138,34 @@ func (r *Roster) ensureFresh(ctx context.Context) {
 	r.inflight = call
 	r.mu.Unlock()
 
-	snap, err := r.fetch(ctx)
-
-	r.mu.Lock()
-	if err != nil {
-		r.retryAfter = r.now().Add(failureBackoff)
-		r.log.Error("roster refresh failed", "error", err, "serving_stale", r.haveSnap)
-	} else {
-		r.snap = snap
-		r.haveSnap = true
-		r.fetchedAt = r.now()
-		r.retryAfter = time.Time{}
-	}
-	r.inflight = nil
-	r.mu.Unlock()
-	close(call.done)
+	// A panic in the fetcher is treated as a failed refresh: state is cleaned up
+	// (so later lookups do not wait on a call that will never finish) and the
+	// panic then propagates so the HTTP server still recovers the request.
+	var (
+		snap      map[string]Entry
+		err       error
+		completed bool
+	)
+	defer func() {
+		r.mu.Lock()
+		if !completed {
+			err = errors.New("roster: refresh panicked")
+		}
+		if err != nil {
+			r.retryAfter = r.now().Add(failureBackoff)
+			r.log.Error("roster refresh failed", "error", err, "serving_stale", r.haveSnap)
+		} else {
+			r.snap = snap
+			r.haveSnap = true
+			r.fetchedAt = r.now()
+			r.retryAfter = time.Time{}
+		}
+		r.inflight = nil
+		r.mu.Unlock()
+		close(call.done)
+	}()
+	snap, err = r.fetch(ctx)
+	completed = true
 }
 
 // fetch downloads the export and indexes it by registration ID.

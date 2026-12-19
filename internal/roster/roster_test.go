@@ -322,3 +322,59 @@ func TestEntryValidAt(t *testing.T) {
 		})
 	}
 }
+
+// panicOnceFetcher panics on its first call and serves candidates afterwards.
+type panicOnceFetcher struct {
+	mu         sync.Mutex
+	calls      int
+	candidates []domain.Candidate
+}
+
+func (f *panicOnceFetcher) Fetch(context.Context) ([]domain.Candidate, []error) {
+	f.mu.Lock()
+	f.calls++
+	first := f.calls == 1
+	f.mu.Unlock()
+	if first {
+		panic("fetcher blew up")
+	}
+	return f.candidates, nil
+}
+
+func TestFetchPanicDoesNotWedgeLaterLookups(t *testing.T) {
+	t.Parallel()
+	loc := mustNY(t)
+	f := &panicOnceFetcher{candidates: []domain.Candidate{seasonCand(idCasey, "Casey Chains", loc)}}
+	c := &clock{t: time.Date(2026, 8, 1, 12, 0, 0, 0, loc)}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	r := roster.New(f, loc, 5*time.Minute, log).WithClock(c.now)
+
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("expected the fetcher panic to propagate")
+			}
+		}()
+		_, _, _ = r.Lookup(context.Background(), idCasey)
+	}()
+
+	c.advance(31 * time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, found, err := r.Lookup(ctx, idCasey)
+		if err == nil && !found {
+			err = errors.New("registration not found")
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Lookup after panic: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Lookup hung after a fetcher panic")
+	}
+}
