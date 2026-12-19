@@ -564,3 +564,65 @@ func TestMIMEWritesReplyTo(t *testing.T) {
 		t.Error("Reply-To header written with no address configured")
 	}
 }
+
+func updatedData() email.Data {
+	d := testData()
+	d.BadgeUpdated = true
+	return d
+}
+
+func TestRenderBadgeUpdatedGolden(t *testing.T) {
+	msg, err := email.Render(updatedData())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	assertGolden(t, "badge_updated.html", []byte(msg.HTML))
+}
+
+func TestRenderBadgeUpdatedIsShortAndActionable(t *testing.T) {
+	t.Parallel()
+	msg, err := email.Render(updatedData())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if want := "Your North Landing Community Day Pass badge has been updated"; msg.Subject != want {
+		t.Errorf("Subject = %q, want %q", msg.Subject, want)
+	}
+	for _, body := range []string{msg.HTML, msg.Text} {
+		for _, want := range []string{"Casey Chains", "updated", "delete", "Add to Apple Wallet", "Save to Google Wallet"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("body missing %q", want)
+			}
+		}
+		for _, banned := range []string{"Bathroom", "Disc golf rules", "Thank you for supporting"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("updated-badge email still carries %q", banned)
+			}
+		}
+	}
+	if !strings.Contains(msg.HTML, "cid:"+email.BadgeCID) || len(msg.Inline) != 1 {
+		t.Error("updated-badge email must still show the new badge image")
+	}
+	for _, a := range msg.Attachments {
+		if a.Filename == email.WaiverFilename {
+			t.Error("waiver should not be re-sent with a badge update")
+		}
+	}
+	if len(msg.Attachments) != 1 || !strings.HasSuffix(msg.Attachments[0].Filename, ".pkpass") {
+		t.Errorf("attachments = %+v, want only the new .pkpass", msg.Attachments)
+	}
+}
+
+func TestRenderBadgeUpdatedKeepsRedirectPrefix(t *testing.T) {
+	t.Parallel()
+	d := updatedData()
+	d.SubjectPrefix = "[would-send: casey@example.com] "
+	d.Notice = "Delivery guard: redirect mode."
+	msg, err := email.Render(d)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if !strings.HasPrefix(msg.Subject, d.SubjectPrefix) || !strings.Contains(msg.HTML, d.Notice) || !strings.Contains(msg.Text, d.Notice) {
+		t.Errorf("guard prefix/notice lost: subject %q", msg.Subject)
+	}
+}

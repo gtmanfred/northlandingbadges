@@ -737,6 +737,13 @@ func TestRunCycleReissuesWhenBadgeVersionAdvances(t *testing.T) {
 	if h.transport.count() != 2 {
 		t.Fatalf("sent %d emails, want original plus reissue", h.transport.count())
 	}
+	first, second := decodeQP(string(h.transport.raw[0])), decodeQP(string(h.transport.raw[1]))
+	if strings.Contains(first, "has been updated") {
+		t.Error("original email claims the badge was updated")
+	}
+	if !strings.Contains(second, "has been updated") {
+		t.Error("reissue email is not the badge-updated template")
+	}
 	rec, _ := h.store.Get(context.Background(), "DGS-1")
 	if rec.BadgeVersion != 2 || rec.Action != "sent" {
 		t.Errorf("record = %+v, want version 2 sent", rec)

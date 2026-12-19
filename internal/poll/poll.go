@@ -219,7 +219,7 @@ func (s *Service) ProcessClassified(ctx context.Context, reg domain.Registration
 			"from_version", prev.BadgeVersion, "to_version", version)
 	}
 
-	outcome, err := s.build(ctx, reg, passType, version)
+	outcome, err := s.build(ctx, reg, passType, version, reissue)
 	if err != nil {
 		// Nothing was delivered. A new registration is released so a later cycle
 		// retries it; a reissue is restored so the earlier delivery stays on record.
@@ -236,7 +236,7 @@ func (s *Service) ProcessClassified(ctx context.Context, reg domain.Registration
 	return outcome, nil
 }
 
-func (s *Service) build(ctx context.Context, reg domain.Registration, passType domain.PassType, version int) (Outcome, error) {
+func (s *Service) build(ctx context.Context, reg domain.Registration, passType domain.PassType, version int, reissue bool) (Outcome, error) {
 	loc := s.location()
 
 	// Founder badges never expire, so a founder who re-registers in a later season
@@ -279,7 +279,7 @@ func (s *Service) build(ctx context.Context, reg domain.Registration, passType d
 		return Outcome{}, err
 	}
 
-	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc, GoogleWalletTBD: s.GoogleWalletTBD}
+	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc, GoogleWalletTBD: s.GoogleWalletTBD, BadgeUpdated: reissue}
 
 	var pkpass []byte
 	if s.Apple != nil {
