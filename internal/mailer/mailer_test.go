@@ -1,6 +1,7 @@
 package mailer_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -106,6 +107,28 @@ func TestDeliverLiveModeSends(t *testing.T) {
 	}
 	if !strings.Contains(string(sent.Raw), "Add to Apple Wallet") {
 		t.Error("rendered body missing wallet button")
+	}
+}
+
+func TestDeliverSetsReplyTo(t *testing.T) {
+	t.Parallel()
+	tr := &recordingTransport{}
+	m := newMailer(t, config.ModeLive, nil, "", tr).
+		WithReplyTo(mail.Address{Address: "membership@northlanding.net"})
+
+	if _, err := m.Deliver(context.Background(), "DGS-1", testData()); err != nil {
+		t.Fatalf("Deliver: %v", err)
+	}
+	parsed, err := mail.ReadMessage(bytes.NewReader(tr.sent[0].Raw))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	addrs, err := parsed.Header.AddressList("Reply-To")
+	if err != nil || len(addrs) != 1 || addrs[0].Address != "membership@northlanding.net" {
+		t.Errorf("Reply-To = %v, err %v", addrs, err)
+	}
+	if tr.sent[0].From != "club@gmail.com" {
+		t.Errorf("envelope from changed to %q", tr.sent[0].From)
 	}
 }
 

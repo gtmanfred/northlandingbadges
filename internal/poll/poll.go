@@ -44,12 +44,15 @@ type GooglePassBuilder interface {
 
 // Service owns one poll cycle.
 type Service struct {
-	Fetcher  Fetcher
-	Store    *store.Store
-	Mailer   Deliverer
-	Apple    ApplePassBuilder
-	Google   GooglePassBuilder
-	Location *time.Location
+	Fetcher Fetcher
+	Store   *store.Store
+	Mailer  Deliverer
+	Apple   ApplePassBuilder
+	Google  GooglePassBuilder
+	// GoogleWalletTBD makes emails show a "TBD" Google Wallet placeholder. Set
+	// while the GOOGLE_WALLET_ENABLED flag is off.
+	GoogleWalletTBD bool
+	Location        *time.Location
 	// BaseURL is the public origin used to build the Apple Wallet download link.
 	BaseURL string
 	Log     *slog.Logger
@@ -245,7 +248,7 @@ func (s *Service) build(ctx context.Context, reg domain.Registration, passType d
 		return Outcome{}, err
 	}
 
-	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc}
+	data := email.Data{Badge: b, BadgePNG: artwork, Location: loc, GoogleWalletTBD: s.GoogleWalletTBD}
 
 	var pkpass []byte
 	if s.Apple != nil {
