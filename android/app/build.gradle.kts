@@ -12,11 +12,31 @@ android {
         applicationId = "com.northlanding.badgescanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // CI overrides these on a tagged release: -PversionName=1.2.0 -PversionCode=<run number>
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "1.0"
         // The production API. Override locally with -PapiBaseUrl=http://10.0.2.2:8080
         val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?) ?: "https://northlandingbadges.fly.dev"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+    }
+
+    // Release signing comes from the environment so no key material is in the repo.
+    // Without ANDROID_KEYSTORE_PATH the release build is left unsigned (not installable).
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (!keystorePath.isNullOrEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+        buildTypes {
+            getByName("release") {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {
