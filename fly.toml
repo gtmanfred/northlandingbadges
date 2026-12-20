@@ -5,10 +5,10 @@
 # wakes the app hourly with a request to /tasks/poll (spec §3).
 
 app = "northlandingbadges"
-# ord, not the nearer iad: the badges_data volume was created in ord, and a volume
-# cannot be moved between regions. The mount pins the machine to the volume, so ord
-# is where this actually runs. Latency is irrelevant for an hourly poll.
-primary_region = "ord"
+# iad is the only region Fly keeps in 2027, so the app and its badges_data volume
+# live there. A volume cannot be moved between regions; the mount pins the machine
+# to the volume's region. See README "Migrating regions" for the cut-over.
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
