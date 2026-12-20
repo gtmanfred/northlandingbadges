@@ -76,3 +76,15 @@ func TestReviewAppCannotGoLiveOrTouchProduction(t *testing.T) {
 		t.Error("the job (not a step) must skip fork PRs, which must never receive the Fly token or DiscGolfScene credentials")
 	}
 }
+
+// Production moved regions once already; a review app left behind in the old one
+// would be a stranded volume and a different latency profile from what it tests.
+func TestReviewAppRegionMatchesProduction(t *testing.T) {
+	t.Parallel()
+	prod := firstMatch(t, "fly.toml", stripComments(readRepoFile(t, "fly.toml")), `(?m)^primary_region\s*=\s*"([^"]+)"`)
+	toml := firstMatch(t, "fly.review.toml", stripComments(readRepoFile(t, "fly.review.toml")), `(?m)^primary_region\s*=\s*"([^"]+)"`)
+	wf := firstMatch(t, "review-app.yml", stripComments(readRepoFile(t, ".github/workflows/review-app.yml")), `(?m)^\s*region:\s*(\S+)\s*$`)
+	if toml != prod || wf != prod {
+		t.Errorf("regions differ: fly.toml %q, fly.review.toml %q, review-app.yml %q", prod, toml, wf)
+	}
+}

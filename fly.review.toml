@@ -13,7 +13,7 @@
 # out of it. Nothing triggers polls on review apps; run one by hand (README,
 # "Review apps").
 
-primary_region = "ord"
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
