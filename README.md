@@ -404,19 +404,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk   # sideload
 `.github/workflows/android.yml` builds the app without a local Android toolchain (it installs Gradle 8.10.2 itself, so the missing wrapper does not matter):
 
 * **Pull requests** that touch `android/` run the unit tests and build a debug APK that defaults to the PR's own review app. Download it from the run's artifacts (`scanner-pr-<n>-debug-apk`). The workflow runs with no secrets, and fork PRs build too.
-* **Tags named `v*`** build a signed release APK pointing at production and attach it to the GitHub release for that tag (created with generated notes if it does not exist). The version name is the tag without the `v`, and the version code is the workflow run number.
+* **Tags named `v*`** build a debug-signed APK pointing at production and attach it to the GitHub release for that tag (created with generated notes if it does not exist). The version name is the tag without the `v`, and the version code is the workflow run number.
 
-One-time setup for releases. Create a keystore and keep a backup somewhere safe: every later update has to be signed with the same key, or phones refuse to install it over the old app.
-
-```bash
-keytool -genkeypair -v -keystore release.jks -alias scanner -keyalg RSA -keysize 2048 -validity 10000
-```
-
-```bash
-base64 < release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo OWNER/REPO
-```
-
-Then set `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` the same way (`gh secret set NAME --repo OWNER/REPO` prompts for the value). They are repository secrets, readable only by the release job. To cut a release:
+The APK is signed with the auto-generated debug key, so it needs no secrets and installs by sideloading, but it is not suitable for the Play Store, and builds from different runners may need an uninstall before updating. To cut a release:
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0
