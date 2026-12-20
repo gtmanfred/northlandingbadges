@@ -179,7 +179,7 @@ curl -X POST localhost:8080/webhooks/discgolfscene \
 
 ```sh
 fly launch --no-deploy            # or: fly apps create northlandingbadges
-fly volumes create badges_data --region ord --size 1   # must match primary_region
+fly volumes create badges_data --region iad --size 1   # must match primary_region
 
 fly secrets set \
   POLL_TRIGGER_TOKEN="$(openssl rand -hex 32)" \
@@ -299,6 +299,32 @@ curl -X PATCH \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d @docs/google-wallet-class-template.json
 ```
+
+## Migrating regions
+
+A Fly volume cannot move between regions, and the SQLite file on it is the dedupe
+ledger. Starting a machine on an empty volume re-mails every registration, so copy
+the data across before the new machine first runs. `fly deploy` auto-creates an empty
+volume if none exists in the target region, which is why the order below matters.
+
+**Merging the PR that changes `primary_region` triggers `deploy.yml`.** Do steps 1–5
+first and merge last.
+
+1. Create the new volume: `fly volumes create badges_data --region iad --size 1`
+2. Stop the old machine so the DB closes cleanly and the WAL is checkpointed:
+   `fly machine stop <old-machine-id>`
+3. Start it and copy the file out immediately, before the next hourly poll:
+   `fly machine start <old-machine-id> && fly ssh sftp get /data/badges.db ./badges.db`
+   (also fetch `/data/badges.db-wal` if it exists; a stop/start cycle normally leaves none)
+4. Seed the new volume. Attach it to a temporary machine in iad and `sftp put` the file
+   to `/data/badges.db`:
+   `fly machine run alpine --region iad --volume <new-volume-id>:/data --name seed sleep 3600`
+5. Verify the copy (row count in `processed_registrations` matches), then destroy the
+   seed machine and the old one: `fly machine destroy --force <id>`
+6. Merge the PR. CI deploys; the new machine attaches the seeded iad volume.
+7. Check `/healthz`, trigger a poll with `workflow_dispatch`, and confirm no duplicate
+   emails. Delete the old ord volume once a few days of polls look right:
+   `fly volumes destroy <old-volume-id>`
 
 ## Layout
 
