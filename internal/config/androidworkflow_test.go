@@ -60,4 +60,10 @@ func TestAndroidWorkflowKeepsSigningAndWriteAccessOutOfPRBuilds(t *testing.T) {
 	if !strings.Contains(pr, "upload-artifact") {
 		t.Error("PR build must upload the APK as a workflow artifact")
 	}
+
+	// The runner context does not exist at job level (only in steps), and GitHub
+	// then rejects the whole file with a 0 second failed run.
+	if head, _, ok := strings.Cut(release, "steps:"); ok && strings.Contains(head, "runner.") {
+		t.Error("the release job's header (permissions, env) must not use the runner context; set paths inside steps")
+	}
 }
