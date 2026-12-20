@@ -90,6 +90,12 @@ The dedupe ledger is the only record of who was mailed, and §2 rules out a UI, 
 
 Both are guarded by `ADMIN_TOKEN`, presented as a bearer token or `X-Poll-Token`, compared in constant time. When `ADMIN_TOKEN` is unset the endpoints fall back to `POLL_TRIGGER_TOKEN` — which startup already requires — so they are never unauthenticated; setting it separates ledger access from the scheduler's trigger.
 
+### Gate Verification
+
+* `GET /api/verify/{id}` is public. The QR on every badge and wallet pass encodes only the registration ID, so the endpoint can answer without credentials: `valid` plus the member's name, `invalid`, or `unavailable` (HTTP 503).
+* Validity is decided by DiscGolfScene, not the dedupe ledger: the ID must match a row in the current export and the badge must not be expired. The export is cached in memory for `ROSTER_TTL` (default 5 minutes), shared by concurrent scans, and the last snapshot is served if a refresh fails.
+* Badges delivered before the QR changed are re-sent by the badge-version mechanism (`badge.Version` 2), not by a separate endpoint.
+
 ## 5. Data Contracts & Wallet Schema
 ### Pass Fields Required:
 * `passTypeIdentifier` / `Template ID`: North Landing Badge

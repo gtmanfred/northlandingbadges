@@ -67,6 +67,7 @@ configured event (`DGS_EVENT_SLUG`) whose recorded version is lower, and reports
 them as `reissued`. Earlier seasons are never fetched, so they are left alone. A
 failed re-send restores the prior ledger row and retries next cycle. Reissues obey
 `EMAIL_MODE` like any other send. The admin listing shows each row's `badge_version`.
+Version 2 changed the QR code from the registrant's PDGA page to their registration ID, which the gate scanner looks up (`GET /api/verify/{id}`).
 
 ## HTTP surface
 
@@ -76,6 +77,7 @@ failed re-send restores the prior ledger row and retries next cycle. Reissues ob
 | `POST /tasks/poll` | `Authorization: Bearer $POLL_TRIGGER_TOKEN` (or `X-Poll-Token`) | Runs one poll cycle. Idempotent. Returns a JSON report. `401` without a valid token. |
 | `POST /webhooks/discgolfscene` | `DGS_WEBHOOK_SECRET` (falls back to the poll token) | Processes one registration payload. |
 | `GET /passes/{id}.pkpass?t=…` | per-pass token from the email link | Serves the signed Apple Wallet bundle. |
+| `GET /api/verify/{id}` | none | Gate scanner lookup. `{id}` is the registration ID encoded in the badge QR. Returns `{"status":"valid","name":"..."}` or `{"status":"invalid"}` (unknown, removed from DiscGolfScene, expired or malformed all look the same), or `503 {"status":"unavailable"}` when DiscGolfScene cannot be reached and nothing is cached. Answers come from a snapshot of the DiscGolfScene export refreshed at most every `ROSTER_TTL`. |
 | `GET /admin/processed[?year=YYYY]` | `ADMIN_TOKEN` (falls back to the poll token) | Lists processed registrations — email, pass type, expiry, action — newest first. `year` filters on badge expiry year; founder badges never expire and so appear only unfiltered. `400` on a non-numeric year. |
 | `DELETE /admin/processed/{id}` | `ADMIN_TOKEN` (falls back to the poll token) | Forgets one registration and its stored passes, so the next cycle re-issues the badge. Any emailed wallet link for it stops working. `404` if unknown. |
 
@@ -117,6 +119,7 @@ Optional:
 | `DGS_EMAIL`, `DGS_PASSWORD` | — | Club-admin login with staff access on that event. |
 | `DGS_BASE_URL` | `https://www.discgolfscene.com` | Origin for login and the export. Override only for tests. |
 | `DGS_WEBHOOK_SECRET` | poll token | Secret for the webhook endpoint. |
+| `ROSTER_TTL` | `5m` | How long a DiscGolfScene export snapshot is trusted for gate verification (Go duration, for example `90s`). A registration removed on DiscGolfScene shows as invalid within this long. |
 | `ADMIN_TOKEN` | poll token | Secret for the `/admin` endpoints. Set it to grant ledger read/delete without handing out the scheduler's trigger. |
 | `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID`, `APPLE_CERT_PEM`, `APPLE_KEY_PEM`, `APPLE_WWDR_PEM`, `APPLE_ORG_NAME` | — | Unset means emails ship without a `.pkpass`. |
 | `GOOGLE_WALLET_ENABLED` | `on` | Feature flag: `on` (also `true`/`1`/`yes`), `off` (also `false`/`0`/`no`), or `apple`. `off` drops the Save-to-Google-Wallet button (emails show a "TBD" placeholder) even when credentials are set. `apple` mints no Google link and points the "Add to Google Wallet" button at the Apple `.pkpass`, which Google Wallet on Android can import; it needs the Apple settings above but no Google credentials. |
@@ -218,6 +221,62 @@ fly secrets unset EMAIL_MODE EMAIL_ALLOWLIST   # back to live
 Remember to set the `EXPECTED_EMAIL_MODE` repository variable while testing, or
 the post-deploy smoke test will (correctly) fail the deploy.
 
+> Do not use this on production to rehearse a badge version bump. A reissue records
+> each registration at the new version even when the delivery guard suppresses the
+> email, so a guarded run on the production ledger uses the reissue up for everyone
+> it skipped. Use a review app (below).
+
+### Review apps (one per pull request, allowlist, one recipient)
+
+Every pull request from a branch in this repository is deployed by
+`.github/workflows/review-app.yml` to its own Fly app,
+`https://northlandingbadges-pr-<number>.fly.dev`, and the app is destroyed when the PR
+closes. Each has its own volume and ledger, reads the real DiscGolfScene export, and is
+pinned (in `fly.review.toml`) to `EMAIL_MODE=allowlist`, so only the addresses in the
+`REVIEW_EMAIL_ALLOWLIST` secret can be mailed. Fork PRs are skipped. Nothing schedules
+polls on a review app.
+
+One-time setup (needs your GitHub and Fly access):
+
+1. Create an org-scoped Fly token: `fly tokens org <your-org>`.
+2. In the repository settings, create an environment named `review`, with the variable
+   `FLY_ORG` (your Fly org slug) and these secrets: `FLY_API_TOKEN`,
+   `REVIEW_EMAIL_ALLOWLIST` (your own address only), `REVIEW_POLL_TOKEN` (any long random
+   string), `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DGS_EVENT_SLUG`, `DGS_SEASON_YEAR`,
+   `DGS_EMAIL`, `DGS_PASSWORD`. Use the same SMTP and DiscGolfScene values as production.
+   Most values cannot contain spaces (the action splits secrets on whitespace).
+   `GMAIL_APP_PASSWORD` and `DGS_PASSWORD` are the exception: the workflow sets them in
+   a separate `flyctl secrets set` step, so spaces and characters like `$`, `#` and
+   quotes are fine in those two. A multi-address
+   `REVIEW_EMAIL_ALLOWLIST` is comma separated with no spaces. A secret that is not set
+   silently becomes empty, and allowlist mode then refuses to start.
+3. Protect the `review` environment (required reviewers or a deployment branch policy):
+   code from the PR branch runs with these secrets.
+
+Use it:
+
+```sh
+APP=northlandingbadges-pr-123            # your PR number
+curl -s https://$APP.fly.dev/healthz | jq '{status, email_mode, version}'   # email_mode must be "allowlist"
+curl -s -X POST -H "Authorization: Bearer $REVIEW_POLL_TOKEN" https://$APP.fly.dev/tasks/poll | jq
+curl -s -H "Authorization: Bearer $REVIEW_POLL_TOKEN" https://$APP.fly.dev/admin/processed | jq
+```
+
+You only receive mail if the event has a registration with your own email address.
+Point the Android scanner at it with `./gradlew assembleDebug -PapiBaseUrl=...`, or,
+with the release-style build, switch the running app to the PR in developer mode (tap
+the top right corner seven times, enter the PR number).
+Every push redeploys the PR's code to the same app and keeps its ledger. To rehearse a
+badge version bump you need a ledger at the old version first: before the first poll,
+deploy `main` to the app by hand (copy `fly.review.toml` into a `main` checkout, then
+`fly deploy -c fly.review.toml -a $APP`), poll, then push to the PR (or re-run the
+workflow) so the new version deploys, and poll again.
+
+Review apps build badges and emails but no Apple pass (the Apple PEM secrets are
+multi-line and cannot go through the action), so the pass QR is covered by unit tests
+and `cmd/mintpass` rather than by a review app. If the workflow fails or you close the
+PR with the app left behind, remove it with `fly apps destroy $APP`.
+
 ### Wallet credentials
 
 * **Apple** — in the Apple Developer portal create a Pass Type ID
@@ -243,7 +302,7 @@ go run ./cmd/mintpass -name "Test Member" -email you@example.com -pdga 123456
 
 AirDrop the result to an iPhone. `-testkeys` signs with the throwaway certs
 instead, which is enough to inspect layout but produces a pass iOS refuses to
-add. Other flags: `-type`, `-year`, `-slug`, `-out`, `-print-json`.
+add. Other flags: `-type`, `-year`, `-slug`, `-out`, `-print-json`. The `-pdga` flag only sets the caption under the QR; the QR itself always encodes the registration ID. To mint a pass that the gate scanner will accept, pass the real event slug and a registrant's email: `-slug "$DGS_EVENT_SLUG" -email registrant@example.com`.
 
 ### Google Wallet class template
 
@@ -325,6 +384,47 @@ first and merge last.
 7. Check `/healthz`, trigger a poll with `workflow_dispatch`, and confirm no duplicate
    emails. Delete the old ord volume once a few days of polls look right:
    `fly volumes destroy <old-volume-id>`
+
+## Android scanner
+
+The `android/` directory holds the gate phone app. It scans the QR code on a badge (the 12 character registration ID), asks `GET /api/verify/{id}` whether the badge is valid, and fills the screen: green with the attendee's name for a valid badge, red for an invalid one, and grey when the server cannot be reached or gives an unreadable answer. A grey screen is never a pass.
+
+`API_BASE_URL` defaults to `https://northlandingbadges.fly.dev` and can be overridden at build time with `./gradlew assembleDebug -PapiBaseUrl=...`.
+
+The Gradle wrapper is not committed yet. Generate it once: install Gradle (or open `android/` in Android Studio, which can generate it), run `cd android && gradle wrapper --gradle-version 8.10.2`, and commit the generated `gradlew`, `gradlew.bat` and `gradle/wrapper` files. After that, use `./gradlew`.
+
+```bash
+cd android && ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk   # sideload
+```
+
+### CI builds and releases
+
+`.github/workflows/android.yml` builds the app without a local Android toolchain (it installs Gradle 8.10.2 itself, so the missing wrapper does not matter):
+
+* **Pull requests** that touch `android/` run the unit tests and build a debug APK that defaults to the PR's own review app. Download it from the run's artifacts (`scanner-pr-<n>-debug-apk`). The workflow runs with no secrets, and fork PRs build too.
+* **Tags named `v*`** build a signed release APK pointing at production and attach it to the GitHub release for that tag (created with generated notes if it does not exist). The version name is the tag without the `v`, and the version code is the workflow run number.
+
+One-time setup for releases. Create a keystore and keep a backup somewhere safe: every later update has to be signed with the same key, or phones refuse to install it over the old app.
+
+```bash
+keytool -genkeypair -v -keystore release.jks -alias scanner -keyalg RSA -keysize 2048 -validity 10000
+```
+
+```bash
+base64 < release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo OWNER/REPO
+```
+
+Then set `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` the same way (`gh secret set NAME --repo OWNER/REPO` prompts for the value). They are repository secrets, readable only by the release job. To cut a release:
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+### Developer mode
+
+Tap the top right corner of the screen seven times to open a dialog that points the app at a pull request's review app (`https://northlandingbadges-pr-<n>.fly.dev`) or back at production. The choice is remembered, and an orange `DEV SERVER: PR n` banner stays on screen until production is selected again. Only a PR number is accepted, never a host.
 
 ## Layout
 

@@ -34,6 +34,10 @@ const DefaultSMTPAddr = "smtp.gmail.com:587"
 // clocks are computed in it.
 const DefaultTimezone = "America/New_York"
 
+// DefaultRosterTTL is how long the verify endpoint trusts a DiscGolfScene export
+// snapshot before fetching a fresh one.
+const DefaultRosterTTL = 5 * time.Minute
+
 // Config is the fully validated runtime configuration.
 type Config struct {
 	Addr    string
@@ -58,9 +62,12 @@ type Config struct {
 
 	ClubTimezone *time.Location
 
-	DGS    DGSConfig
-	Apple  AppleConfig
-	Google GoogleConfig
+	DGS DGSConfig
+	// RosterTTL bounds how stale a gate verification can be: a registration
+	// removed on DiscGolfScene shows as invalid within this long.
+	RosterTTL time.Duration
+	Apple     AppleConfig
+	Google    GoogleConfig
 }
 
 // DefaultDGSBaseURL is DiscGolfScene's origin. Overridable so tests can point the
@@ -233,6 +240,15 @@ func Load(getenv Getenv) (*Config, error) {
 			return nil, fmt.Errorf("config: DGS_SEASON_YEAR %q is not a number", raw)
 		}
 		cfg.DGS.SeasonYear = year
+	}
+
+	cfg.RosterTTL = DefaultRosterTTL
+	if raw := strings.TrimSpace(getenv("ROSTER_TTL")); raw != "" {
+		ttl, err := time.ParseDuration(raw)
+		if err != nil || ttl <= 0 {
+			return nil, fmt.Errorf("config: ROSTER_TTL %q is not a positive duration (for example 5m)", raw)
+		}
+		cfg.RosterTTL = ttl
 	}
 
 	switch raw := strings.ToLower(strings.TrimSpace(getenv("GOOGLE_WALLET_ENABLED"))); raw {

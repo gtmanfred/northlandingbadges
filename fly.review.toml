@@ -1,0 +1,49 @@
+# Fly.io configuration for per-pull-request REVIEW apps.
+#
+# Used only by .github/workflows/review-app.yml, which names the app
+# northlandingbadges-pr-<number> and passes BASE_URL and the credentials as
+# secrets. Deliberately has no `app` key (the workflow supplies the name, so a
+# stray `fly deploy -c fly.review.toml` can never target production) and no
+# BASE_URL (it differs per PR).
+#
+# Each review app reads the real DiscGolfScene export but is pinned to
+# EMAIL_MODE=allowlist: only the addresses in the EMAIL_ALLOWLIST secret can
+# ever receive mail, and the server refuses to start in allowlist mode with an
+# empty list. The action prints this file to the workflow log, so keep secrets
+# out of it. Nothing triggers polls on review apps; run one by hand (README,
+# "Review apps").
+
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  DB_PATH = "/data/badges.db"
+  CLUB_TIMEZONE = "America/New_York"
+  SMTP_ADDR = "securesmtp.siteprotect.com:587"
+  EMAIL_FROM_NAME = "North Landing Community (review)"
+  EMAIL_MODE = "allowlist"
+  # Review apps have no Apple pass (its multi-line PEM secrets cannot go through
+  # the action's whitespace-separated secrets input) and no Google keys, so emails
+  # show the "TBD" wallet placeholder instead of a button that cannot work.
+  GOOGLE_WALLET_ENABLED = "off"
+  # Short, so a registration cancelled on DiscGolfScene shows red within a minute.
+  ROSTER_TTL = "60s"
+
+[mounts]
+  source = "badges_review_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  cpus = 1

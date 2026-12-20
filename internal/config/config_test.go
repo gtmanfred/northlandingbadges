@@ -431,3 +431,34 @@ func TestAdminSecretPrefersAdminToken(t *testing.T) {
 		t.Errorf("AdminSecret() = %q, want admin-only", got)
 	}
 }
+
+func TestRosterTTLDefaultsToFiveMinutes(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Load(env(nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.RosterTTL != config.DefaultRosterTTL || cfg.RosterTTL.String() != "5m0s" {
+		t.Errorf("RosterTTL = %s, want 5m0s", cfg.RosterTTL)
+	}
+}
+
+func TestRosterTTLOverride(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Load(env(map[string]string{"ROSTER_TTL": "90s"}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.RosterTTL.String() != "1m30s" {
+		t.Errorf("RosterTTL = %s, want 1m30s", cfg.RosterTTL)
+	}
+}
+
+func TestRosterTTLRejectsBadValues(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"soon", "0s", "-1m", "5"} {
+		if _, err := config.Load(env(map[string]string{"ROSTER_TTL": raw})); err == nil {
+			t.Errorf("ROSTER_TTL=%q was accepted, want an error", raw)
+		}
+	}
+}

@@ -26,6 +26,7 @@ import (
 	"github.com/northlanding/badges/internal/domain"
 	"github.com/northlanding/badges/internal/mailer"
 	"github.com/northlanding/badges/internal/poll"
+	"github.com/northlanding/badges/internal/roster"
 	"github.com/northlanding/badges/internal/server"
 	"github.com/northlanding/badges/internal/store"
 	"github.com/northlanding/badges/internal/wallet/applepass"
@@ -73,13 +74,20 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	srv, err := server.New(server.Options{
+	opts := server.Options{
 		Config:  cfg,
 		Runner:  svc,
 		Store:   db,
 		Log:     log,
 		Version: version,
-	})
+	}
+	if cfg.DGS.Configured() {
+		// The poll service's fetcher is the DiscGolfScene export client, so one login
+		// session serves both the poll cycle and gate verification. Without DGS
+		// there is no export to verify against and /api/verify answers 503.
+		opts.Roster = roster.New(svc.Fetcher, cfg.ClubTimezone, cfg.RosterTTL, log)
+	}
+	srv, err := server.New(opts)
 	if err != nil {
 		return err
 	}
