@@ -244,8 +244,10 @@ One-time setup (needs your GitHub and Fly access):
    `REVIEW_EMAIL_ALLOWLIST` (your own address only), `REVIEW_POLL_TOKEN` (any long random
    string), `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DGS_EVENT_SLUG`, `DGS_SEASON_YEAR`,
    `DGS_EMAIL`, `DGS_PASSWORD`. Use the same SMTP and DiscGolfScene values as production.
-   Values cannot contain spaces (the action splits secrets on whitespace), so write the
-   Gmail app password without the spaces Google shows. A multi-address
+   Most values cannot contain spaces (the action splits secrets on whitespace).
+   `GMAIL_APP_PASSWORD` and `DGS_PASSWORD` are the exception: the workflow sets them in
+   a separate `flyctl secrets set` step, so spaces and characters like `$`, `#` and
+   quotes are fine in those two. A multi-address
    `REVIEW_EMAIL_ALLOWLIST` is comma separated with no spaces. A secret that is not set
    silently becomes empty, and allowlist mode then refuses to start.
 3. Protect the `review` environment (required reviewers or a deployment branch policy):

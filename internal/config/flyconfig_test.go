@@ -88,3 +88,36 @@ func TestReviewAppRegionMatchesProduction(t *testing.T) {
 		t.Errorf("regions differ: fly.toml %q, fly.review.toml %q, review-app.yml %q", prod, toml, wf)
 	}
 }
+
+// The review action splits its secrets input on whitespace and re-parses it in a
+// shell, so a password with $, #, quotes or a glob character arrives mangled. The
+// passwords must reach Fly through flyctl's argv from step env vars instead; the
+// action gets a placeholder so the app still boots until that step runs.
+func TestReviewAppPasswordsBypassTheActionsSecretsInput(t *testing.T) {
+	t.Parallel()
+	wf := stripComments(readRepoFile(t, ".github/workflows/review-app.yml"))
+
+	action, rest, ok := strings.Cut(wf, "secrets: >-")
+	if !ok {
+		t.Fatal("review-app.yml: action secrets input not found")
+	}
+	inputs, after, _ := strings.Cut(rest, "\n      - ")
+	_ = action
+	for _, name := range []string{"GMAIL_APP_PASSWORD", "DGS_PASSWORD"} {
+		if strings.Contains(inputs, "secrets."+name) {
+			t.Errorf("%s must not go through the action's secrets input (special characters are mangled)", name)
+		}
+		if !regexp.MustCompile(`(?m)^\s*` + name + `=[A-Za-z0-9_-]+\s*$`).MatchString(inputs) {
+			t.Errorf("the action input must give %s a plain placeholder so the app boots before the real value is set", name)
+		}
+		if !strings.Contains(after, name+": ${{ secrets."+name+" }}") {
+			t.Errorf("a later step must take %s from secrets into its own env", name)
+		}
+		if !strings.Contains(after, `"`+name+`=$`+name+`"`) {
+			t.Errorf("a later step must run flyctl secrets set with \"%s=$%s\" (argv, quoted)", name, name)
+		}
+	}
+	if !strings.Contains(after, "flyctl secrets set") || !strings.Contains(after, "if: github.event.action != 'closed'") {
+		t.Error("the secrets step must run flyctl secrets set and be skipped when the PR closes")
+	}
+}

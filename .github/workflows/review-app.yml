@@ -36,8 +36,27 @@ jobs:
             EMAIL_ALLOWLIST=${{ secrets.REVIEW_EMAIL_ALLOWLIST }}
             POLL_TRIGGER_TOKEN=${{ secrets.REVIEW_POLL_TOKEN }}
             GMAIL_USER=${{ secrets.GMAIL_USER }}
-            GMAIL_APP_PASSWORD=${{ secrets.GMAIL_APP_PASSWORD }}
+            GMAIL_APP_PASSWORD=placeholder-set-by-next-step
             DGS_EVENT_SLUG=${{ secrets.DGS_EVENT_SLUG }}
             DGS_SEASON_YEAR=${{ secrets.DGS_SEASON_YEAR }}
             DGS_EMAIL=${{ secrets.DGS_EMAIL }}
-            DGS_PASSWORD=${{ secrets.DGS_PASSWORD }}
+            DGS_PASSWORD=placeholder-set-by-next-step
+
+      # The action splits its secrets input on whitespace and re-parses it in a
+      # shell, which mangles passwords containing $, #, quotes or globs. These two
+      # reach Fly through argv instead. This restarts the machine once with the
+      # real values; the placeholders above only let the first boot pass config
+      # validation.
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: github.event.action != 'closed'
+
+      - name: Set the password secrets
+        if: github.event.action != 'closed'
+        env:
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DGS_PASSWORD: ${{ secrets.DGS_PASSWORD }}
+        run: >-
+          flyctl secrets set
+          --app "northlandingbadges-pr-${{ github.event.number }}"
+          "GMAIL_APP_PASSWORD=$GMAIL_APP_PASSWORD"
+          "DGS_PASSWORD=$DGS_PASSWORD"
