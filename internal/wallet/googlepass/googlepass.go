@@ -161,7 +161,10 @@ func (i *Issuer) SaveJWT(b domain.Badge, loc *time.Location) (string, error) {
 	}
 
 	obj := genericObject{
-		ID:          fmt.Sprintf("%s.%s", i.cfg.IssuerID, sanitizeID(b.Registration.ID)),
+		// The badge version is part of the object ID. A reissue after a design
+		// change then creates a new Google object; re-sending the same ID is not
+		// documented to overwrite what a member already saved.
+		ID:          fmt.Sprintf("%s.%s_v%d", i.cfg.IssuerID, sanitizeID(b.Registration.ID), badge.Version),
 		ClassID:     i.cfg.ClassID,
 		GenericType: "GENERIC_TYPE_UNSPECIFIED",
 		State:       "ACTIVE",

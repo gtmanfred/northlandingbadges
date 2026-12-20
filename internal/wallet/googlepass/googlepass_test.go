@@ -2,6 +2,7 @@ package googlepass_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -168,7 +169,10 @@ func TestObjectIDIsSanitizedAndIssuerPrefixed(t *testing.T) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	want := "3388000000012345678.DGS-88231" // slash replaced
+	// Slash replaced; the badge version is appended so a reissue after a design
+	// change creates a new Google object instead of re-linking the saved one
+	// (Google does not document that a re-sent object overwrites stored data).
+	want := fmt.Sprintf("3388000000012345678.DGS-88231_v%d", badge.Version)
 	if got := c.Payload.GenericObjects[0].ID; got != want {
 		t.Errorf("object id = %q, want %q", got, want)
 	}
